@@ -14,6 +14,7 @@ import { AdmissionQuickView } from "./admission-quick-view";
 import { Admission, createColumns } from "./columns";
 import { PAGE_SIZE_COOKIE, PAGE_SIZE_OPTIONS } from "./page-size";
 import { API_BASE_URL } from "@/lib/api";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 interface AdmissionsTableWrapperProps {
   initialData: Admission[];
@@ -27,6 +28,8 @@ interface AdmissionsResponse {
   page: number;
   pageSize: number;
 }
+
+export const SEARCH_DEBOUNCE_MS = 400;
 
 /*
 Persisted per browser tab so returning from an admission's transfers page (via the back link or browser Back) restores the page, filters and sort.
@@ -44,6 +47,8 @@ interface SavedListState {
   startDate: string | null;
   endDate: string | null;
 }
+
+type ListQuery = SavedListState & { pageSize: number };
 
 function readSavedListState(): SavedListState | null {
   try {
@@ -76,125 +81,92 @@ function isDefaultListState(state: SavedListState) {
   );
 }
 
+function buildParams(query: ListQuery) {
+  const params = new URLSearchParams({
+    page: String(query.pageIndex + 1),
+    pageSize: String(query.pageSize),
+  });
+  if (query.search.trim()) params.set("search", query.search.trim());
+  if (query.admissionType !== "all")
+    params.set("admissionType", query.admissionType);
+  if (query.group !== "all") params.set("group", query.group);
+  if (query.status !== "all") params.set("status", query.status);
+  if (query.facilityType !== "all")
+    params.set("facilityType", query.facilityType);
+  if (query.startDate) params.set("startDate", query.startDate);
+  if (query.endDate) params.set("endDate", query.endDate);
+  if (query.sorting[0]) {
+    params.set("sortBy", query.sorting[0].id);
+    params.set("sortDir", query.sorting[0].desc ? "desc" : "asc");
+  }
+  return params;
+}
+
 export function AdmissionsTableWrapper({
   initialData,
   initialTotalCount,
   pageSize: initialPageSize,
 }: AdmissionsTableWrapperProps) {
   const { data: session } = useSession();
+  const accessToken = (session as { access_token?: string } | null)
+    ?.access_token;
   const [data, setData] = useState<Admission[]>(initialData);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [admissionType, setAdmissionType] = useState("all");
   const [group, setGroup] = useState("all");
   const [status, setStatus] = useState("all");
   const [facilityType, setFacilityType] = useState("all");
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasRestored, setHasRestored] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
 
-  const isFirstRender = useRef(true);
-  const needsRestoreFetch = useRef(false);
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const startDateIso = startDate ? startDate.toISOString() : null;
+  const endDateIso = endDate ? endDate.toISOString() : null;
 
-  useEffect(() => {
-    return () => clearTimeout(searchDebounceRef.current);
-  }, []);
+  const query: ListQuery = {
+    pageIndex,
+    pageSize,
+    sorting,
+    search: debouncedSearch,
+    admissionType,
+    group,
+    status,
+    facilityType,
+    startDate: startDateIso,
+    endDate: endDateIso,
+  };
+  const queryKey = JSON.stringify([query, refreshCount]);
 
-  const fetchAdmissions = useCallback(
-    async (
-      targetPageIndex: number,
-      targetPageSize: number,
-      targetSorting: SortingState,
-      targetSearch: string,
-      targetAdmissionType: string,
-      targetGroup: string,
-      targetStatus: string,
-      targetFacilityType: string,
-      targetStartDate: Date | undefined,
-      targetEndDate: Date | undefined,
-    ) => {
-      const accessToken = (session as { access_token?: string })?.access_token;
-      if (!accessToken) return;
+  const [initialQueryKey] = useState(queryKey);
+  const [loadedKey, setLoadedKey] = useState(queryKey);
+  const isLoading = queryKey !== loadedKey;
 
-      const params = new URLSearchParams({
-        page: String(targetPageIndex + 1),
-        pageSize: String(targetPageSize),
-      });
-      if (targetSearch.trim()) params.set("search", targetSearch.trim());
-      if (targetAdmissionType !== "all")
-        params.set("admissionType", targetAdmissionType);
-      if (targetGroup !== "all") params.set("group", targetGroup);
-      if (targetStatus !== "all") params.set("status", targetStatus);
-      if (targetFacilityType !== "all")
-        params.set("facilityType", targetFacilityType);
-      if (targetStartDate)
-        params.set("startDate", targetStartDate.toISOString());
-      if (targetEndDate) params.set("endDate", targetEndDate.toISOString());
-      if (targetSorting[0]) {
-        params.set("sortBy", targetSorting[0].id);
-        params.set("sortDir", targetSorting[0].desc ? "desc" : "asc");
-      }
-
-      setIsLoading(true);
-      try {
-        const res = await fetch(
-          `${API_BASE_URL}/api/admissions?${params.toString()}`,
-          {
-            cache: "no-store",
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          },
-        );
-
-        if (!res.ok) {
-          throw new Error("Failed to fetch admissions");
-        }
-
-        const result: AdmissionsResponse = await res.json();
-
-        if (result.items.length === 0 && targetPageIndex > 0) {
-          setPageIndex(targetPageIndex - 1);
-          return;
-        }
-
-        setData(result.items);
-        setTotalCount(result.totalCount);
-      } catch (error) {
-        console.error("Error fetching admissions:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [session],
-  );
-
-  useEffect(() => {
+  const hydrated = useHydrated();
+  const [restored, setRestored] = useState(false);
+  if (hydrated && !restored) {
+    setRestored(true);
     const saved = readSavedListState();
     if (saved && !isDefaultListState(saved)) {
       setPageIndex(saved.pageIndex);
       setSorting(saved.sorting);
       setSearch(saved.search);
+      setDebouncedSearch(saved.search);
       setAdmissionType(saved.admissionType);
       setGroup(saved.group);
       setStatus(saved.status);
       setFacilityType(saved.facilityType);
       setStartDate(saved.startDate ? new Date(saved.startDate) : undefined);
       setEndDate(saved.endDate ? new Date(saved.endDate) : undefined);
-      needsRestoreFetch.current = true;
     }
-    setHasRestored(true);
-  }, []);
+  }
 
   useEffect(() => {
-    if (!hasRestored) return;
+    if (!restored) return;
     writeSavedListState({
       pageIndex,
       sorting,
@@ -203,11 +175,11 @@ export function AdmissionsTableWrapper({
       group,
       status,
       facilityType,
-      startDate: startDate ? startDate.toISOString() : null,
-      endDate: endDate ? endDate.toISOString() : null,
+      startDate: startDateIso,
+      endDate: endDateIso,
     });
   }, [
-    hasRestored,
+    restored,
     pageIndex,
     sorting,
     search,
@@ -215,62 +187,66 @@ export function AdmissionsTableWrapper({
     group,
     status,
     facilityType,
-    startDate,
-    endDate,
+    startDateIso,
+    endDateIso,
   ]);
 
+  // Typing only updates `search`; the fetch waits until typing pauses, then
+  // starts again from the first page.
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    if (needsRestoreFetch.current) return;
-    clearTimeout(searchDebounceRef.current);
-    fetchAdmissions(
-      pageIndex,
-      pageSize,
-      sorting,
-      search,
-      admissionType,
-      group,
-      status,
-      facilityType,
-      startDate,
-      endDate,
-    );
-  }, [
-    pageIndex,
-    pageSize,
-    sorting,
-    admissionType,
-    group,
-    status,
-    facilityType,
-    startDate,
-    endDate,
-  ]);
+    if (search === debouncedSearch) return;
+    const timeout = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [search, debouncedSearch]);
 
-  // Fetch the restored page once the session token is available; the session
-  // may still be loading on mount, so this re-runs when fetchAdmissions changes.
-  // Declared after the effect above so that effect sees the flag still set.
+  const hasFetched = useRef(false);
+
   useEffect(() => {
-    if (!hasRestored || !needsRestoreFetch.current) return;
-    const accessToken = (session as { access_token?: string })?.access_token;
+    if (!hasFetched.current && queryKey === initialQueryKey) return;
     if (!accessToken) return;
-    needsRestoreFetch.current = false;
-    fetchAdmissions(
-      pageIndex,
-      pageSize,
-      sorting,
-      search,
-      admissionType,
-      group,
-      status,
-      facilityType,
-      startDate,
-      endDate,
-    );
-  }, [hasRestored, session, fetchAdmissions]);
+    hasFetched.current = true;
+
+    const [currentQuery] = JSON.parse(queryKey) as [ListQuery, number];
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/api/admissions?${buildParams(currentQuery).toString()}`,
+          {
+            cache: "no-store",
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: controller.signal,
+          },
+        );
+        if (!res.ok) throw new Error("Failed to fetch admissions");
+
+        const result: AdmissionsResponse = await res.json();
+        if (controller.signal.aborted) return;
+
+        // The page emptied (e.g. its last admission was removed); step back.
+        if (result.items.length === 0 && currentQuery.pageIndex > 0) {
+          setPageIndex(currentQuery.pageIndex - 1);
+          return;
+        }
+
+        setData(result.items);
+        setTotalCount(result.totalCount);
+        setLoadedKey(queryKey);
+      } catch (error) {
+        // Aborted means a newer query replaced this one.
+        if (controller.signal.aborted) return;
+        console.error("Error fetching admissions:", error);
+        // Keep the previous rows, but stop showing the loading state.
+        setLoadedKey(queryKey);
+      }
+    })();
+
+    return () => controller.abort();
+  }, [queryKey, initialQueryKey, accessToken]);
 
   const handleSortingChange = useCallback(
     (updaterOrValue: SortingState | ((old: SortingState) => SortingState)) => {
@@ -282,39 +258,6 @@ export function AdmissionsTableWrapper({
       setPageIndex(0);
     },
     [],
-  );
-
-  const handleSearchChange = useCallback(
-    (value: string) => {
-      setSearch(value);
-      setPageIndex(0);
-      clearTimeout(searchDebounceRef.current);
-      searchDebounceRef.current = setTimeout(() => {
-        fetchAdmissions(
-          0,
-          pageSize,
-          sorting,
-          value,
-          admissionType,
-          group,
-          status,
-          facilityType,
-          startDate,
-          endDate,
-        );
-      }, 400);
-    },
-    [
-      fetchAdmissions,
-      pageSize,
-      sorting,
-      admissionType,
-      group,
-      status,
-      facilityType,
-      startDate,
-      endDate,
-    ],
   );
 
   const handleAdmissionTypeChange = useCallback((value: string) => {
@@ -354,31 +297,8 @@ export function AdmissionsTableWrapper({
   }, []);
 
   const handleAdmissionAdded = useCallback(() => {
-    fetchAdmissions(
-      pageIndex,
-      pageSize,
-      sorting,
-      search,
-      admissionType,
-      group,
-      status,
-      facilityType,
-      startDate,
-      endDate,
-    );
-  }, [
-    fetchAdmissions,
-    pageIndex,
-    pageSize,
-    sorting,
-    search,
-    admissionType,
-    group,
-    status,
-    facilityType,
-    startDate,
-    endDate,
-  ]);
+    setRefreshCount((n) => n + 1);
+  }, []);
 
   const columns = useMemo(
     () => createColumns(handleAdmissionAdded),
@@ -412,7 +332,7 @@ export function AdmissionsTableWrapper({
         sorting={sorting}
         onSortingChange={handleSortingChange}
         searchValue={search}
-        onSearchChange={handleSearchChange}
+        onSearchChange={setSearch}
         onPageChange={setPageIndex}
         onPageSizeChange={handlePageSizeChange}
         pageSizeOptions={PAGE_SIZE_OPTIONS}
