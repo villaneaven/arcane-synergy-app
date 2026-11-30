@@ -1,8 +1,8 @@
 ﻿"use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { DashboardChart } from "@/components/dashboard-chart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
@@ -24,6 +24,11 @@ import { useSession } from "next-auth/react";
 import { Eye, TrendingUpDown, Users } from "lucide-react";
 import { TYPE_OPTIONS } from "@/lib/admission-options";
 import { CLINIC_OPTIONS, INSURANCE_OPTIONS } from "@/lib/patient-options";
+
+const DashboardChart = dynamic(
+  () => import("@/components/dashboard-chart").then((m) => m.DashboardChart),
+  { ssr: false, loading: () => <Skeleton className="h-70 w-full" /> },
+);
 
 export function AnalyticsHome() {
   const { data: session } = useSession();
