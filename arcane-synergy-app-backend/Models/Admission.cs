@@ -53,6 +53,9 @@ namespace arcane_synergy_app_backend.Models
         // Current   - no Discharge Date yet.
         // Pending   - has a Discharge Date but Date Seen is empty.
         // Completed - has a Discharge Date and Date Seen.
+        // Bounded (not nvarchar(max)) so it can be indexed; the values above
+        // are the only ones the app writes.
+        [MaxLength(20)]
         public string? Status { get; set; }
 
         public const string StatusCurrent = "Current";

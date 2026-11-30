@@ -93,7 +93,8 @@ namespace arcane_synergy_app_backend.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Status")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime?>("TCMDueDate")
                         .HasColumnType("datetime2");
@@ -119,6 +120,13 @@ namespace arcane_synergy_app_backend.Migrations
                     b.HasIndex("PatientID");
 
                     b.HasIndex("Type");
+
+                    b.HasIndex("Status", "AdmissionDate");
+
+                    b.HasIndex(new[] { "PatientID" }, "IX_Admissions_PendingPatients")
+                        .HasFilter("[FinalDischargeDate] IS NOT NULL AND [DateSeen] IS NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "PatientID" }, "IX_Admissions_PendingPatients"), new[] { "AdmissionDate", "Type" });
 
                     b.ToTable("Admissions");
                 });
