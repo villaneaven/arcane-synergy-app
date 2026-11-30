@@ -86,6 +86,7 @@ export function AnalyticsHome() {
                     src="/kcp-darkblue-arrow.png"
                     alt=""
                     fill
+                    sizes="40px"
                     className="object-contain"
                   />
                 </div>
@@ -115,6 +116,7 @@ export function AnalyticsHome() {
                     src="/kcp-green-arrow.png"
                     alt=""
                     fill
+                    sizes="40px"
                     className="object-contain"
                   />
                 </div>
@@ -144,6 +146,7 @@ export function AnalyticsHome() {
                     src="/kcp-lightblue-arrow.png"
                     alt=""
                     fill
+                    sizes="40px"
                     className="object-contain"
                   />
                 </div>
@@ -176,6 +179,7 @@ export function AnalyticsHome() {
                     src="/kcp-turquoise-arrow.png"
                     alt=""
                     fill
+                    sizes="40px"
                     className="object-contain"
                   />
                 </div>
