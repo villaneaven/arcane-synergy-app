@@ -24,7 +24,15 @@ type Patient = {
   insurance: string;
   pcp: string;
   clinic: string;
+  version?: string;
 };
+
+export const PATIENT_CHANGED_CODE = "patient_changed";
+
+async function isPatientChangedConflict(response: Response) {
+  const body = await response.json().catch(() => null);
+  return (body as { code?: unknown } | null)?.code === PATIENT_CHANGED_CODE;
+}
 
 export function EditPatientDialog({
   patient,
@@ -58,11 +66,26 @@ export function EditPatientDialog({
             "Content-Type": "application/json",
             Authorization: `Bearer ${accessToken}`,
           },
-          body: JSON.stringify(formData),
+          body: JSON.stringify({ ...formData, version: patient.version }),
         },
       );
 
       if (!response.ok) {
+        if (
+          response.status === 409 &&
+          (await isPatientChangedConflict(response))
+        ) {
+          setDialogOpen(false);
+          toast.error(
+            "Someone else updated this patient while you were editing, so your changes weren't saved. Reopen the patient to see the latest details and try again.",
+            {
+              position: "top-center",
+            },
+          );
+          onPatientUpdated?.();
+          return;
+        }
+
         if (response.status === 409) {
           toast.error(
             "MRN already exists in this group. Please choose a different MRN or change the Group.",
