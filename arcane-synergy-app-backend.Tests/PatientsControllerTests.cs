@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using arcane_synergy_app_backend.Controllers;
 using arcane_synergy_app_backend.Models;
+using arcane_synergy_app_backend.Data;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace arcane_synergy_app_backend.Tests;
 
@@ -299,7 +301,7 @@ public class PatientsControllerTests
         var controller = new PatientsController(context);
         var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron", mrn: "MRN-1");
 
-        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, update));
+        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, await AsEditOfStored(context, update)));
 
         var saved = await context.Patients.AsNoTracking().FirstAsync(p => p.PatientID == 1);
         Assert.Equal("Byron, Ada", saved.FullName);
@@ -614,9 +616,127 @@ public class PatientsControllerTests
         var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron");
         update.FullName = "Somebody Else";
 
-        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, update));
+        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, await AsEditOfStored(context, update)));
 
         Assert.Equal("Byron, Ada", (await context.Patients.AsNoTracking().SingleAsync()).FullName);
+    }
+
+    // ---------- concurrent edits ----------
+
+    private static readonly DateTime LoadedVersion = new(2026, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+
+    private static async Task SeedPatientAtVersion(ArcaneSynergyContext context, DateTime version)
+    {
+        var patient = TestDb.Patient(1, firstName: "Ada", lastName: "Lovelace");
+        patient.Version = version;
+        context.Patients.Add(patient);
+        await context.SaveChangesAsync();
+    }
+
+    private static void AssertPatientChangedConflict(IActionResult result)
+    {
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        var body = Assert.IsType<PatientsController.ConflictResponse>(conflict.Value);
+        Assert.Equal(PatientsController.PatientChangedCode, body.Code);
+    }
+
+    [Fact]
+    public async Task UpdatePatient_SavesWhenTheLoadedVersionIsCurrent()
+    {
+        using var context = TestDb.CreateContext();
+        await SeedPatientAtVersion(context, LoadedVersion);
+
+        var controller = new PatientsController(context);
+        var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron");
+        update.Version = LoadedVersion;
+
+        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, update));
+
+        var saved = await context.Patients.AsNoTracking().SingleAsync();
+        Assert.Equal("Byron", saved.LastName);
+        Assert.True(saved.Version > LoadedVersion);
+    }
+
+    [Fact]
+    public async Task UpdatePatient_RefusesAnEditMadeAgainstAnOutdatedCopy()
+    {
+        using var context = TestDb.CreateContext();
+        // Someone else saved after this client loaded the patient.
+        await SeedPatientAtVersion(context, LoadedVersion.AddMinutes(5));
+
+        var controller = new PatientsController(context);
+        var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron");
+        update.Version = LoadedVersion;
+
+        AssertPatientChangedConflict(await controller.UpdatePatient(1, update));
+
+        var saved = await context.Patients.AsNoTracking().SingleAsync();
+        Assert.Equal("Lovelace", saved.LastName);
+        Assert.Equal(LoadedVersion.AddMinutes(5), saved.Version);
+    }
+
+    [Fact]
+    public async Task UpdatePatient_WithoutAVersionStillSaves()
+    {
+        using var context = TestDb.CreateContext();
+        await SeedPatientAtVersion(context, LoadedVersion);
+
+        var controller = new PatientsController(context);
+        var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron");
+        update.Version = default;
+
+        Assert.IsType<NoContentResult>(await controller.UpdatePatient(1, update));
+        Assert.Equal("Byron", (await context.Patients.AsNoTracking().SingleAsync()).LastName);
+    }
+
+    [Fact]
+    public async Task UpdatePatient_RefusesWhenAnotherSaveLandsBetweenReadAndWrite()
+    {
+        var databaseName = $"test-race-{Guid.NewGuid()}";
+        using (var seed = TestDb.CreateContext(databaseName: databaseName))
+            await SeedPatientAtVersion(seed, LoadedVersion);
+
+        // Runs the other user's save after the controller has checked the
+        // version but before its own write reaches the store.
+        var otherUser = new SaveFirstInterceptor(async () =>
+        {
+            using var other = TestDb.CreateContext(databaseName: databaseName);
+            var row = await other.Patients.SingleAsync();
+            row.Insurance = "Humana";
+            row.UpdateCalculatedFields();
+            await other.SaveChangesAsync();
+        });
+
+        using var context = TestDb.CreateContext(databaseName: databaseName, interceptors: otherUser);
+        var controller = new PatientsController(context);
+        var update = TestDb.Patient(1, firstName: "Ada", lastName: "Byron");
+        update.Version = LoadedVersion;
+
+        AssertPatientChangedConflict(await controller.UpdatePatient(1, update));
+
+        using var verify = TestDb.CreateContext(databaseName: databaseName);
+        var saved = await verify.Patients.SingleAsync();
+        Assert.Equal("Lovelace", saved.LastName);
+        Assert.Equal("Humana", saved.Insurance);
+    }
+
+    private sealed class SaveFirstInterceptor(Func<Task> otherSave) : SaveChangesInterceptor
+    {
+        private bool _ran;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!_ran)
+            {
+                _ran = true;
+                await otherSave();
+            }
+
+            return result;
+        }
     }
 
     [Fact]
@@ -648,7 +768,7 @@ public class PatientsControllerTests
 
         var controller = new PatientsController(context);
 
-        Assert.IsType<NoContentResult>(await controller.UpdatePatient(2, TestDb.Patient(2, mrn: mrn, group: "DMC")));
+        Assert.IsType<NoContentResult>(await controller.UpdatePatient(2, await AsEditOfStored(context, TestDb.Patient(2, mrn: mrn, group: "DMC"))));
 
         Assert.Null((await context.Patients.AsNoTracking().SingleAsync(p => p.PatientID == 2)).MRN);
     }
@@ -663,7 +783,7 @@ public class PatientsControllerTests
         var controller = new PatientsController(context);
 
         Assert.IsType<NoContentResult>(
-            await controller.UpdatePatient(1, TestDb.Patient(1, mrn: " MRN-5  ", group: "  PJP ")));
+            await controller.UpdatePatient(1, await AsEditOfStored(context, TestDb.Patient(1, mrn: " MRN-5  ", group: "  PJP "))));
 
         var saved = await context.Patients.AsNoTracking().SingleAsync();
         Assert.Equal("MRN-5", saved.MRN);
@@ -671,6 +791,20 @@ public class PatientsControllerTests
     }
 
     // ---------- helpers ----------
+
+    /// <summary>
+    /// Stamps <paramref name="update"/> with the stored Version, as a client
+    /// editing the current copy would, so the edit is not refused as stale.
+    /// </summary>
+    private static async Task<Patient> AsEditOfStored(ArcaneSynergyContext context, Patient update)
+    {
+        update.Version = await context.Patients
+            .AsNoTracking()
+            .Where(p => p.PatientID == update.PatientID)
+            .Select(p => p.Version)
+            .SingleAsync();
+        return update;
+    }
 
     /// <summary>
     /// A patient whose every sortable column carries <paramref name="key"/>, so

@@ -24,6 +24,8 @@ namespace arcane_synergy_app_backend.Models
         // Calculated
         [MaxLength(450)]
         public string? FullName { get; set; }
+
+        [ConcurrencyCheck]
         public DateTime Version { get; set; }
 
         [JsonIgnore]
