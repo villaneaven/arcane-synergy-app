@@ -40,7 +40,7 @@ const CELL_CLASSES = {
   ),
 };
 
-type PinOptions = { noSelectColumn?: boolean };
+export type PinOptions = { noSelectColumn?: boolean };
 
 function getPinKey(
   columnId: string,
