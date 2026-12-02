@@ -43,34 +43,30 @@ export default async function PatientPage({ params }: PatientPageProps) {
   const accessToken = await getAccessToken();
   const { id } = await params;
 
-  const res = await fetch(`${getServerApiBaseUrl()}/api/Patients/${id}`, {
+  const init: RequestInit = {
     cache: "no-store",
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
-  });
+  };
+
+  const [res, admissionsRes] = await Promise.all([
+    fetch(`${getServerApiBaseUrl()}/api/Patients/${id}`, init),
+    fetch(`${getServerApiBaseUrl()}/api/admissions/patient/${id}`, init),
+  ]);
 
   if (!res.ok) {
-    throw new Error("Failed to fetch admissions");
+    throw new Error("Failed to fetch patient");
   }
-
-  const patient: Patient = await res.json();
-
-  const admissionsRes = await fetch(
-    `${getServerApiBaseUrl()}/api/admissions/patient/${id}`,
-    {
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
-  );
 
   if (!admissionsRes.ok) {
     throw new Error("Failed to fetch admissions");
   }
 
-  const admissions: Admission[] = await admissionsRes.json();
+  const [patient, admissions]: [Patient, Admission[]] = await Promise.all([
+    res.json(),
+    admissionsRes.json(),
+  ]);
 
   return (
     <main className="mx-auto max-w-5xl p-6">
