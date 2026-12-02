@@ -2,94 +2,30 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-
 import {
   ColumnDef,
   OnChangeFn,
+  RowSelectionState,
   SortingState,
-  flexRender,
   getCoreRowModel,
   useReactTable,
 } from "@tanstack/react-table";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Columns3 } from "lucide-react";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-
-import { ButtonLoading } from "@/components/button-loading";
 import { NewAdmissionDialog } from "@/components/new-admission-dialog";
-import { toast } from "sonner";
-import { API_BASE_URL } from "@/lib/api";
+import { BulkDeleteButton } from "@/components/data-table/bulk-delete-button";
+import { ColumnsMenu } from "@/components/data-table/columns-menu";
+import { DataTableGrid } from "@/components/data-table/data-table-grid";
+import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { useColumnViews } from "@/components/data-table/use-column-views";
 
 import { AdmissionsFilters } from "./admissions-filters";
-import {
-  getDefaultVisibility,
-  getPresetVisibility,
-  isPresetActive,
-} from "@/components/data-table/column-presets";
 import { ADMISSION_COLUMN_PRESETS } from "./column-presets";
-import {
-  getCellClassName,
-  getHeadClassName,
-  isInteractiveTarget,
-} from "@/components/data-table/table-pinning";
-import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
+import { AdmissionsExportDialog } from "./export-dialog";
+import type { ExportAdmission } from "./export";
 
 const COLUMN_VISIBILITY_STORAGE_KEY = "admissions-table-column-visibility";
 
-interface DataTableProps<
-  TData extends {
-    admissionId: string;
-    patient?: {
-      firstName?: string;
-      lastName?: string;
-      mrn?: string;
-      group?: string;
-      insurance?: string;
-      pcp?: string;
-      clinic?: string;
-    };
-  },
-  TValue,
-> {
+interface DataTableProps<TData extends ExportAdmission, TValue> {
   columns:
     | ColumnDef<TData, TValue>[]
     | ((onAdmissionAdded?: () => void) => ColumnDef<TData, TValue>[]);
@@ -122,21 +58,7 @@ interface DataTableProps<
   onRowClick?: (row: TData) => void;
 }
 
-export function DataTable<
-  TData extends {
-    admissionId: string;
-    patient?: {
-      firstName?: string;
-      lastName?: string;
-      mrn?: string;
-      group?: string;
-      insurance?: string;
-      pcp?: string;
-      clinic?: string;
-    };
-  },
-  TValue,
->({
+export function DataTable<TData extends ExportAdmission, TValue>({
   columns,
   data,
   pageIndex,
@@ -166,65 +88,19 @@ export function DataTable<
   onEndDateChange,
   onRowClick,
 }: DataTableProps<TData, TValue>) {
-  const { data: session } = useSession();
   const router = useRouter();
-  const [isDeleting, setIsDeleting] = React.useState(false);
-  const [includeTransfers, setIncludeTransfers] = React.useState(false);
-  const [isExporting, setIsExporting] = React.useState(false);
-  const [pageInput, setPageInput] = React.useState(String(pageIndex + 1));
-
-  React.useEffect(() => {
-    setPageInput(String(pageIndex + 1));
-  }, [pageIndex]);
-
-  const commitPageInput = () => {
-    const parsed = Number(pageInput);
-    if (Number.isFinite(parsed) && parsed >= 1) {
-      const clamped = Math.min(Math.trunc(parsed), pageCount);
-      setPageInput(String(clamped));
-      if (clamped !== pageIndex + 1) {
-        onPageChange(clamped - 1);
-      }
-    } else {
-      setPageInput(String(pageIndex + 1));
-    }
-  };
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
 
   const columnsWithCallbacks = React.useMemo(
     () => (typeof columns === "function" ? columns(onAdmissionAdded) : columns),
     [columns, onAdmissionAdded],
   );
 
-  const hideableColumnIds = React.useMemo(
-    () =>
-      columnsWithCallbacks
-        .filter((column) => column.enableHiding !== false)
-        .map(
-          (column) =>
-            column.id ??
-            String((column as { accessorKey?: string }).accessorKey),
-        ),
-    [columnsWithCallbacks],
-  );
-
-  const {
-    visibility: columnVisibility,
-    onVisibilityChange: handleColumnVisibilityChange,
-    applyVisibility,
-  } = useSavedColumnVisibility(
+  const { columnVisibility, onColumnVisibilityChange, views } = useColumnViews(
+    columnsWithCallbacks,
     COLUMN_VISIBILITY_STORAGE_KEY,
-    getDefaultVisibility(hideableColumnIds, ADMISSION_COLUMN_PRESETS),
+    ADMISSION_COLUMN_PRESETS,
   );
-
-  const [rowSelection, setRowSelection] = React.useState({});
-
-  const openRow = (row: TData) => {
-    if (onRowClick) {
-      onRowClick(row);
-    } else {
-      router.push(`/forms/admissions/${row.admissionId}`);
-    }
-  };
 
   const table = useReactTable({
     data,
@@ -236,13 +112,8 @@ export function DataTable<
     getRowId: (row) => row.admissionId,
     getCoreRowModel: getCoreRowModel(),
     onSortingChange,
-    onColumnVisibilityChange: handleColumnVisibilityChange,
+    onColumnVisibilityChange,
     onRowSelectionChange: setRowSelection,
-    onPaginationChange: (updater) => {
-      const current = { pageIndex, pageSize };
-      const next = typeof updater === "function" ? updater(current) : updater;
-      onPageChange(next.pageIndex);
-    },
     state: {
       sorting,
       columnVisibility,
@@ -251,380 +122,7 @@ export function DataTable<
     },
   });
 
-  const handleDelete = async () => {
-    const selectedRowIds = table
-      .getSelectedRowModel()
-      .rows.map((row) => row.original.admissionId);
-    const accessToken = (session as { access_token?: string })?.access_token;
-
-    setIsDeleting(true);
-    try {
-      for (const admissionId of selectedRowIds) {
-        const response = await fetch(
-          `${API_BASE_URL}/api/admissions/${admissionId}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error(`Failed to delete admission ${admissionId}`);
-        }
-      }
-
-      setRowSelection({});
-
-      if (onAdmissionAdded) {
-        onAdmissionAdded();
-      }
-      toast.success("Selected admission(s) deleted successfully.", {
-        position: "top-center",
-      });
-    } catch (error) {
-      console.error("Error deleting admissions:", error);
-      toast.error("Failed to delete selected admission(s). Try again later.", {
-        position: "top-center",
-      });
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  const buildExportQueryParams = () => {
-    const params = new URLSearchParams();
-    if (searchValue.trim()) params.set("search", searchValue.trim());
-    if (admissionType !== "all") params.set("admissionType", admissionType);
-    if (group !== "all") params.set("group", group);
-    if (status !== "all") params.set("status", status);
-    if (facilityType !== "all") params.set("facilityType", facilityType);
-    if (startDate) params.set("startDate", startDate.toISOString());
-    if (endDate) params.set("endDate", endDate.toISOString());
-    if (sorting[0]) {
-      params.set("sortBy", sorting[0].id);
-      params.set("sortDir", sorting[0].desc ? "desc" : "asc");
-    }
-    return params;
-  };
-
-  const fetchAdmissionsForExport = async (): Promise<TData[]> => {
-    const accessToken = (session as { access_token?: string })?.access_token;
-
-    if (!accessToken) {
-      throw new Error("Missing access token");
-    }
-
-    const params = buildExportQueryParams();
-    const response = await fetch(
-      `${API_BASE_URL}/api/admissions/export${
-        params.toString() ? `?${params.toString()}` : ""
-      }`,
-      {
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch admissions for export");
-    }
-
-    return (await response.json()) as TData[];
-  };
-
-  const getExportData = (admissions: TData[]) => {
-    const exportableColumns = table
-      .getAllLeafColumns()
-      .filter(
-        (column) =>
-          column.getIsVisible() &&
-          column.id !== "select" &&
-          column.id !== "actions",
-      );
-
-    if (exportableColumns.length === 0) {
-      toast.error("No visible columns to export.", {
-        position: "top-center",
-      });
-      return null;
-    }
-
-    const exportFields = exportableColumns.flatMap(
-      (column) =>
-        column.columnDef.meta?.exportFields ?? [
-          {
-            header: column.id,
-            value: (row: TData) =>
-              column.accessorFn ? column.accessorFn(row, 0) : undefined,
-          },
-        ],
-    );
-
-    return {
-      headers: [
-        ...exportFields.map((field) => field.header),
-        "patientFirstName",
-        "patientLastName",
-        "patientMRN",
-        "patientGroup",
-        "patientInsurance",
-        "patientPCP",
-        "patientClinic",
-      ],
-      rowValues: admissions.map((admission) => {
-        const patient = admission.patient;
-
-        return [
-          ...exportFields.map((field) => field.value(admission)),
-          patient?.firstName ?? "",
-          patient?.lastName ?? "",
-          patient?.mrn ?? "",
-          patient?.group ?? "",
-          patient?.insurance ?? "",
-          patient?.pcp ?? "",
-          patient?.clinic ?? "",
-        ];
-      }),
-    };
-  };
-
-  const getTransferHeaders = () => [
-    "transferId",
-    "transferAdmissionDate",
-    "transferDischargeDate",
-    "transferIsFinalDischarge",
-    "transferFacilityType",
-    "transferFacility",
-    "transferType",
-    "transferTimeOfAdmission",
-    "transferDX",
-    "transferNotificationSource",
-    "transferDateNotified",
-    "transferDischargeTo",
-    "transferNotes",
-    "transferLastEditedBy",
-    "transferLastEditedAt",
-  ];
-
-  const fetchTransfersForExport = async (admissionIds: string[]) => {
-    const accessToken = (session as { access_token?: string })?.access_token;
-
-    if (!accessToken) {
-      throw new Error("Missing access token");
-    }
-
-    if (admissionIds.length === 0) {
-      return [];
-    }
-
-    const queryParams = new URLSearchParams();
-
-    admissionIds.forEach((admissionId) => {
-      queryParams.append("admissionIds", admissionId);
-    });
-
-    const response = await fetch(
-      `${API_BASE_URL}/api/transfers/export${
-        queryParams.toString() ? `?${queryParams.toString()}` : ""
-      }`,
-      {
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch transfers for export");
-    }
-
-    return (await response.json()) as Array<{
-      transferId?: number;
-      admissionId: number;
-      admissionDate?: string;
-      dischargeDate?: string | null;
-      isFinalDischarge?: boolean;
-      facilityType?: string | null;
-      facility?: string | null;
-      type?: string;
-      timeOfAdmission?: string | null;
-      dx?: string | null;
-      notificationSource?: string | null;
-      dateNotified?: string;
-      dischargeTo?: string | null;
-      notes?: string | null;
-      lastEditedBy?: string | null;
-      lastEditedAt?: string | null;
-    }>;
-  };
-
-  const buildExportData = async () => {
-    const admissions = await fetchAdmissionsForExport();
-    const exportData = getExportData(admissions);
-    if (!exportData) {
-      return null;
-    }
-
-    if (!includeTransfers) {
-      return exportData;
-    }
-
-    const transferRows = await fetchTransfersForExport(
-      admissions.map((admission) => admission.admissionId),
-    );
-    const transferHeaders = getTransferHeaders();
-
-    const transfersByAdmissionId = transferRows.reduce((map, transfer) => {
-      const admissionId = String(transfer.admissionId);
-      const existing = map.get(admissionId) ?? [];
-      existing.push(transfer);
-      map.set(admissionId, existing);
-      return map;
-    }, new Map<string, typeof transferRows>());
-
-    const rowValues = admissions.flatMap((admission, index) => {
-      const baseValues = exportData.rowValues[index];
-      const transfers =
-        transfersByAdmissionId.get(String(admission.admissionId)) ?? [];
-
-      if (!transfers.length) {
-        return [[...baseValues, ...Array(transferHeaders.length).fill("")]];
-      }
-
-      return transfers.map((transfer) => [
-        ...baseValues,
-        transfer.transferId ?? "",
-        transfer.admissionDate ?? "",
-        transfer.dischargeDate ?? "",
-        transfer.isFinalDischarge ? "Yes" : "No",
-        transfer.facilityType ?? "",
-        transfer.facility ?? "",
-        transfer.type ?? "",
-        transfer.timeOfAdmission ?? "",
-        transfer.dx ?? "",
-        transfer.notificationSource ?? "",
-        transfer.dateNotified ?? "",
-        transfer.dischargeTo ?? "",
-        transfer.notes ?? "",
-        transfer.lastEditedBy ?? "",
-        transfer.lastEditedAt ?? "",
-      ]);
-    });
-
-    return {
-      headers: [...exportData.headers, ...transferHeaders],
-      rowValues,
-    };
-  };
-
-  const handleExportCsv = async () => {
-    setIsExporting(true);
-
-    try {
-      const exportData = await buildExportData();
-      if (!exportData) {
-        return;
-      }
-
-      const escapeCsvValue = (value: unknown) => {
-        if (value === null || value === undefined) {
-          return "";
-        }
-
-        const stringValue = String(value);
-        if (
-          stringValue.includes(",") ||
-          stringValue.includes('"') ||
-          stringValue.includes("\n")
-        ) {
-          return `"${stringValue.replace(/"/g, '""')}"`;
-        }
-
-        return stringValue;
-      };
-
-      const csvRows = exportData.rowValues.map((rowValues) =>
-        rowValues.map((value) => escapeCsvValue(value)).join(","),
-      );
-
-      const csv = [exportData.headers.join(","), ...csvRows].join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = `admissions-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      toast.success("CSV export completed.", {
-        position: "top-center",
-      });
-    } catch (error) {
-      console.error("Error exporting admissions as CSV:", error);
-      toast.error("Failed to export CSV.", {
-        position: "top-center",
-      });
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleExportExcel = async () => {
-    setIsExporting(true);
-
-    try {
-      const exportData = await buildExportData();
-      if (!exportData) {
-        return;
-      }
-
-      const escapeExcelValue = (value: unknown) => {
-        if (value === null || value === undefined) {
-          return "";
-        }
-
-        const stringValue = String(value);
-        return stringValue.replace(/\t/g, " ").replace(/\r?\n/g, " ");
-      };
-
-      const rows = exportData.rowValues.map((rowValues) =>
-        rowValues.map((value) => escapeExcelValue(value)).join("\t"),
-      );
-
-      const content = [exportData.headers.join("\t"), ...rows].join("\n");
-      const blob = new Blob([content], {
-        type: "application/vnd.ms-excel;charset=utf-8;",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = `admissions-${new Date().toISOString().slice(0, 10)}.xls`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      toast.success("Excel export completed.", {
-        position: "top-center",
-      });
-    } catch (error) {
-      console.error("Error exporting admissions as Excel:", error);
-      toast.error("Failed to export Excel.", {
-        position: "top-center",
-      });
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const selectedRows = table.getSelectedRowModel().rows;
 
   return (
     <div>
@@ -647,296 +145,55 @@ export function DataTable<
         }}
         actions={
           <>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline">Export</Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent size="sm">
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Export admissions</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Choose a file format to export the current table view.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="flex items-center gap-3 py-2">
-                  <Checkbox
-                    id="include-transfers"
-                    checked={includeTransfers}
-                    onCheckedChange={(checked) =>
-                      setIncludeTransfers(!!checked)
-                    }
-                  />
-                  <Label htmlFor="include-transfers" className="text-sm">
-                    Export associated transfers
-                  </Label>
-                </div>
-                <AlertDialogAction
-                  variant="outline"
-                  onClick={handleExportCsv}
-                  disabled={isExporting}
-                >
-                  Export CSV
-                </AlertDialogAction>
-                <AlertDialogAction
-                  onClick={handleExportExcel}
-                  disabled={isExporting}
-                >
-                  Export Excel
-                </AlertDialogAction>
-                <AlertDialogFooter className="pt-6">
-                  <AlertDialogCancel variant="outline">
-                    Cancel
-                  </AlertDialogCancel>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-            {isDeleting ? (
-              <ButtonLoading />
-            ) : (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="destructive"
-                    disabled={
-                      table.getSelectedRowModel().rows.length === 0 ||
-                      isDeleting ||
-                      isLoading
-                    }
-                  >
-                    Delete
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent size="sm">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete admission(s)?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently delete the selected admission(s) and
-                      their associated transfer(s).
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel variant="outline">
-                      Cancel
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={handleDelete}
-                    >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
+            <AdmissionsExportDialog
+              table={table}
+              sorting={sorting}
+              filters={{
+                search: searchValue,
+                admissionType,
+                group,
+                status,
+                facilityType,
+                startDate,
+                endDate,
+              }}
+            />
+            <BulkDeleteButton
+              selectedIds={selectedRows.map((row) => row.original.admissionId)}
+              resource="admissions"
+              noun="admission"
+              description="This will permanently delete the selected admission(s) and their associated transfer(s)."
+              disabled={isLoading}
+              onDeleted={() => {
+                setRowSelection({});
+                onAdmissionAdded?.();
+              }}
+            />
             <NewAdmissionDialog onAdmissionAdded={onAdmissionAdded} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  <Columns3 className="size-4" />
-                  Columns
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="max-h-[70vh] overflow-y-auto"
-              >
-                <DropdownMenuLabel>Views</DropdownMenuLabel>
-                {ADMISSION_COLUMN_PRESETS.map((preset) => (
-                  <DropdownMenuCheckboxItem
-                    key={preset.id}
-                    checked={isPresetActive(
-                      preset,
-                      hideableColumnIds,
-                      columnVisibility,
-                    )}
-                    onCheckedChange={() =>
-                      applyVisibility(
-                        getPresetVisibility(preset, hideableColumnIds),
-                      )
-                    }
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {preset.label}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Columns</DropdownMenuLabel>
-                {table
-                  .getAllColumns()
-                  .filter((column) => column.getCanHide())
-                  .map((column) => {
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={column.id}
-                        checked={column.getIsVisible()}
-                        onCheckedChange={(value) =>
-                          column.toggleVisibility(!!value)
-                        }
-                        onSelect={(e) => e.preventDefault()}
-                      >
-                        {column.columnDef.meta?.label ?? column.id}
-                      </DropdownMenuCheckboxItem>
-                    );
-                  })}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ColumnsMenu table={table} views={views} />
           </>
         }
       />
-      <div className="overflow-hidden rounded-md border">
-        <Table containerClassName="max-h-[70vh]">
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id} className="hover:bg-transparent">
-                {headerGroup.headers.map((header) => {
-                  return (
-                    <TableHead
-                      key={header.id}
-                      className={getHeadClassName(
-                        header.column.id,
-                        header.column.columnDef.meta?.pin,
-                      )}
-                    >
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext(),
-                          )}
-                    </TableHead>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              <TableRow>
-                <TableCell
-                  colSpan={table.getVisibleLeafColumns().length}
-                  className="h-24 text-center"
-                >
-                  <Spinner className="mx-auto" />
-                </TableCell>
-              </TableRow>
-            ) : table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                  tabIndex={0}
-                  onClick={(e: React.MouseEvent) => {
-                    if (!e.currentTarget.contains(e.target as Node)) return;
-                    if (isInteractiveTarget(e.target)) return;
-                    openRow(row.original);
-                  }}
-                  onKeyDown={(e: React.KeyboardEvent) => {
-                    if (e.key === "Enter" && e.target === e.currentTarget) {
-                      openRow(row.original);
-                    }
-                  }}
-                  className="group focus-visible:outline-ring cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2"
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={getCellClassName(
-                        cell.column.id,
-                        cell.column.columnDef.meta?.pin,
-                      )}
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={table.getVisibleLeafColumns().length}
-                  className="h-24 text-center"
-                >
-                  No results.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-      <div className="flex items-center justify-end space-x-2 py-4">
-        <div className="text-muted-foreground flex-1 text-sm">
-          {table.getSelectedRowModel().rows.length} of{" "}
-          {table.getRowModel().rows.length} row(s) selected. {totalCount} total
-          row(s)
-        </div>
-        <div className="hidden items-center gap-2 lg:flex">
-          <Label
-            htmlFor="admissions-rows-per-page"
-            className="text-sm font-medium"
-          >
-            Rows per page
-          </Label>
-          <Select
-            value={`${pageSize}`}
-            onValueChange={(value) => {
-              onPageSizeChange(Number(value));
-            }}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-20"
-              id="admissions-rows-per-page"
-            >
-              <SelectValue placeholder={pageSize} />
-            </SelectTrigger>
-            <SelectContent side="top">
-              {pageSizeOptions.map((option) => (
-                <SelectItem key={option} value={`${option}`}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
-          Page
-          <Input
-            type="number"
-            min={1}
-            max={pageCount}
-            value={pageInput}
-            onChange={(e) => setPageInput(e.target.value)}
-            onBlur={commitPageInput}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.currentTarget.blur();
-              }
-            }}
-            disabled={isLoading}
-            className="h-8 w-14 text-center"
-          />
-          of {pageCount}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.previousPage()}
-          disabled={!table.getCanPreviousPage() || isLoading}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.nextPage()}
-          disabled={!table.getCanNextPage() || isLoading}
-        >
-          Next
-        </Button>
-      </div>
+      <DataTableGrid
+        table={table}
+        isLoading={isLoading}
+        onRowOpen={(row) =>
+          onRowClick
+            ? onRowClick(row)
+            : router.push(`/forms/admissions/${row.admissionId}`)
+        }
+        emptyMessage="No results."
+      />
+      <DataTablePagination
+        summary={`${selectedRows.length} of ${table.getRowModel().rows.length} row(s) selected. ${totalCount} total row(s)`}
+        pageIndex={pageIndex}
+        pageCount={pageCount}
+        pageSize={pageSize}
+        pageSizeOptions={pageSizeOptions}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        isLoading={isLoading}
+      />
     </div>
   );
 }
