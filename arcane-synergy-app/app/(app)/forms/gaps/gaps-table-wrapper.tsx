@@ -37,6 +37,32 @@ interface GapsResponse {
   pageSize: number;
 }
 
+interface ListQuery {
+  pageIndex: number;
+  pageSize: number;
+  sorting: SortingState;
+  search: string;
+  filters: GapFilters;
+}
+
+export const SEARCH_DEBOUNCE_MS = 400;
+
+function buildParams(query: ListQuery) {
+  const params = new URLSearchParams({
+    page: String(query.pageIndex + 1),
+    pageSize: String(query.pageSize),
+  });
+  if (query.search.trim()) params.set("search", query.search.trim());
+  for (const [key, value] of Object.entries(query.filters)) {
+    if (value !== "all") params.set(key, value);
+  }
+  if (query.sorting[0]) {
+    params.set("sortBy", query.sorting[0].id);
+    params.set("sortDir", query.sorting[0].desc ? "desc" : "asc");
+  }
+  return params;
+}
+
 export function GapsTableWrapper({
   initialData,
   initialTotalCount,
@@ -44,90 +70,84 @@ export function GapsTableWrapper({
   filterOptions,
 }: GapsTableWrapperProps) {
   const { data: session } = useSession();
+  const accessToken = (session as { access_token?: string } | null)
+    ?.access_token;
   const [data, setData] = useState<Gap[]>(initialData);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(initialPageSize);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState<GapFilters>(DEFAULT_GAP_FILTERS);
-  const [isLoading, setIsLoading] = useState(false);
 
-  const isFirstRender = useRef(true);
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const query: ListQuery = {
+    pageIndex,
+    pageSize,
+    sorting,
+    search: debouncedSearch,
+    filters,
+  };
+  const queryKey = JSON.stringify(query);
+
+  const [initialQueryKey] = useState(queryKey);
+  const [loadedKey, setLoadedKey] = useState(queryKey);
+  const isLoading = queryKey !== loadedKey;
 
   useEffect(() => {
-    return () => clearTimeout(searchDebounceRef.current);
-  }, []);
+    if (search === debouncedSearch) return;
+    const timeout = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPageIndex(0);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [search, debouncedSearch]);
 
-  const fetchGaps = useCallback(
-    async (
-      targetPageIndex: number,
-      targetPageSize: number,
-      targetSorting: SortingState,
-      targetSearch: string,
-      targetFilters: GapFilters,
-    ) => {
-      const accessToken = (session as { access_token?: string })?.access_token;
-      if (!accessToken) return;
+  const hasFetched = useRef(false);
 
-      const params = new URLSearchParams({
-        page: String(targetPageIndex + 1),
-        pageSize: String(targetPageSize),
-      });
-      if (targetSearch.trim()) params.set("search", targetSearch.trim());
-      for (const [key, value] of Object.entries(targetFilters)) {
-        if (value !== "all") params.set(key, value);
-      }
-      if (targetSorting[0]) {
-        params.set("sortBy", targetSorting[0].id);
-        params.set("sortDir", targetSorting[0].desc ? "desc" : "asc");
-      }
+  useEffect(() => {
+    if (!hasFetched.current && queryKey === initialQueryKey) return;
+    if (!accessToken) return;
+    hasFetched.current = true;
 
-      setIsLoading(true);
+    const currentQuery = JSON.parse(queryKey) as ListQuery;
+    const controller = new AbortController();
+
+    (async () => {
       try {
         const res = await fetch(
-          `${API_BASE_URL}/api/gaps?${params.toString()}`,
+          `${API_BASE_URL}/api/gaps?${buildParams(currentQuery).toString()}`,
           {
             cache: "no-store",
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: controller.signal,
           },
         );
-
-        if (!res.ok) {
-          throw new Error("Failed to fetch gaps");
-        }
+        if (!res.ok) throw new Error("Failed to fetch gaps");
 
         const result: GapsResponse = await res.json();
+        if (controller.signal.aborted) return;
 
-        if (result.items.length === 0 && targetPageIndex > 0) {
-          setPageIndex(targetPageIndex - 1);
+        // The page emptied (e.g. a filter or status change); step back.
+        if (result.items.length === 0 && currentQuery.pageIndex > 0) {
+          setPageIndex(currentQuery.pageIndex - 1);
           return;
         }
 
         setData(result.items);
         setTotalCount(result.totalCount);
+        setLoadedKey(queryKey);
       } catch (error) {
+        // Aborted means a newer query replaced this one.
+        if (controller.signal.aborted) return;
         console.error("Error fetching gaps:", error);
-      } finally {
-        setIsLoading(false);
+        // Keep the previous rows, but stop showing the loading state.
+        setLoadedKey(queryKey);
       }
-    },
-    [session],
-  );
+    })();
 
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    clearTimeout(searchDebounceRef.current);
-    fetchGaps(pageIndex, pageSize, sorting, search, filters);
-  }, [pageIndex, pageSize, sorting, filters]);
+    return () => controller.abort();
+  }, [queryKey, initialQueryKey, accessToken]);
 
   const handleSortingChange = useCallback(
     (updaterOrValue: SortingState | ((old: SortingState) => SortingState)) => {
@@ -139,18 +159,6 @@ export function GapsTableWrapper({
       setPageIndex(0);
     },
     [],
-  );
-
-  const handleSearchChange = useCallback(
-    (value: string) => {
-      setSearch(value);
-      setPageIndex(0);
-      clearTimeout(searchDebounceRef.current);
-      searchDebounceRef.current = setTimeout(() => {
-        fetchGaps(0, pageSize, sorting, value, filters);
-      }, 400);
-    },
-    [fetchGaps, pageSize, sorting, filters],
   );
 
   const handleFilterChange = useCallback(
@@ -202,7 +210,7 @@ export function GapsTableWrapper({
       sorting={sorting}
       onSortingChange={handleSortingChange}
       searchValue={search}
-      onSearchChange={handleSearchChange}
+      onSearchChange={setSearch}
       filters={filters}
       filterOptions={filterOptions}
       onFilterChange={handleFilterChange}
