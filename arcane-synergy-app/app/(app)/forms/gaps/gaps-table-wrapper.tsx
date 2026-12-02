@@ -20,7 +20,11 @@ import {
   gapKey,
   providersForGroup,
 } from "./columns";
-import { PAGE_SIZE_COOKIE, PAGE_SIZE_OPTIONS } from "./page-size";
+import {
+  PAGE_SIZE_COOKIES,
+  PAGE_SIZE_OPTIONS,
+  savePageSize,
+} from "@/components/data-table/page-size";
 import { API_BASE_URL } from "@/lib/api";
 
 interface GapsTableWrapperProps {
@@ -182,7 +186,7 @@ export function GapsTableWrapper({
   const handlePageSizeChange = useCallback((newPageSize: number) => {
     setPageSize(newPageSize);
     setPageIndex(0);
-    document.cookie = `${PAGE_SIZE_COOKIE}=${newPageSize}; path=/; max-age=31536000; SameSite=Lax`;
+    savePageSize(PAGE_SIZE_COOKIES.gaps, newPageSize);
   }, []);
 
   const handleStatusSaved = useCallback((gap: Gap, update: GapStatusUpdate) => {

@@ -2,7 +2,10 @@ import { cookies } from "next/headers";
 import { Gap, GapFilterOptions } from "./columns";
 import { GapsTableWrapper } from "./gaps-table-wrapper";
 import { getAccessToken } from "@/lib/auth";
-import { PAGE_SIZE_COOKIE, parsePageSize } from "./page-size";
+import {
+  PAGE_SIZE_COOKIES,
+  parsePageSize,
+} from "@/components/data-table/page-size";
 import { getServerApiBaseUrl } from "@/lib/api";
 
 interface GapsResponse {
@@ -15,7 +18,7 @@ interface GapsResponse {
 export default async function Gaps() {
   const accessToken = await getAccessToken();
   const cookieStore = await cookies();
-  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIE)?.value);
+  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIES.gaps)?.value);
   const requestInit: RequestInit = {
     cache: "no-store",
     headers: {
