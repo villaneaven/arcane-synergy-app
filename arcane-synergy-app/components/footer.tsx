@@ -7,7 +7,7 @@ export default function Footer() {
         <Image
           src="https://static.wixstatic.com/media/2ccfb1_5238aad1e18c48b9bdb2843f28b5251d~mv2.png"
           alt="Kaizen Clinical Partners Logo-2021.png"
-          height="38"
+          height="37"
           width="130"
           priority
         />
