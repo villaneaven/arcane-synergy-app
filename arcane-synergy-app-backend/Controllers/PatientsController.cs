@@ -1,5 +1,6 @@
 ﻿using arcane_synergy_app_backend.Data;
 using arcane_synergy_app_backend.Models;
+using arcane_synergy_app_backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -115,36 +116,18 @@ public class PatientsController : ControllerBase
 
     public const int MaxSearchResults = 10;
 
-    private const int MaxSearchTerms = 5;
-    private static readonly char[] SearchTermSeparators = [' ', ','];
-
     /// <summary>
-    /// Every word in the query must match the start of the patient's first
-    /// name, last name (or a later word in it, e.g. "Cruz" in "De La Cruz"),
-    /// or MRN. So "Ada Lovelace", "Lovelace Ada" and "Lovelace, A" all find
-    /// the same patient, and each extra word narrows the list.
+    /// The patient picker. Matches as described on <see cref="PatientSearch"/>.
     /// </summary>
     [HttpGet("search")]
     public async Task<IActionResult> SearchPatients([FromQuery] string query)
     {
-        var terms = (query ?? "")
-            .Split(SearchTermSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .Take(MaxSearchTerms)
-            .ToList();
+        var terms = PatientSearch.SplitTerms(query);
 
         if (terms.Count == 0)
             return Ok(new PatientSearchResponse([], false));
 
-        var patients = _context.Patients.AsNoTracking();
-        foreach (var term in terms)
-        {
-            patients = patients.Where(p =>
-                p.FirstName.StartsWith(term) ||
-                p.LastName.StartsWith(term) ||
-                p.LastName.Contains(" " + term) ||
-                p.LastName.Contains("-" + term) ||
-                (p.MRN != null && p.MRN.StartsWith(term)));
-        }
+        var patients = PatientSearch.Matching(_context.Patients.AsNoTracking(), terms);
 
         // One extra row tells us whether the list was cut off.
         var rows = await patients
