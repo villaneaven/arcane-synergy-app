@@ -102,7 +102,10 @@ export const createColumns = (
               <span className="font-medium">{patient.fullName}</span>
             ) : null
           }
-          secondary={[formatDate(patient?.dob), patient?.group]}
+          secondary={[
+            [patient?.mrn ? `MRN ${patient.mrn}` : null],
+            [formatDate(patient?.dob), patient?.group],
+          ]}
         />
       );
     },
