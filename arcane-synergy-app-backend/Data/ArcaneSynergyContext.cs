@@ -80,6 +80,17 @@ namespace arcane_synergy_app_backend.Data
             modelBuilder.Entity<Admission>()
                 .HasIndex(a => a.Type);
 
+            modelBuilder.Entity<Admission>()
+                .HasIndex(a => new { a.Status, a.AdmissionDate });
+
+            modelBuilder.Entity<Admission>()
+                .HasIndex(a => a.PatientID);
+
+            modelBuilder.Entity<Admission>()
+                .HasIndex(a => a.PatientID, "IX_Admissions_PendingPatients")
+                .HasFilter("[FinalDischargeDate] IS NOT NULL AND [DateSeen] IS NULL")
+                .IncludeProperties(a => new { a.AdmissionDate, a.Type });
+
             foreach (var entity in new[] { typeof(Admission), typeof(Transfer) })
             {
                 foreach (var property in modelBuilder.Entity(entity).Metadata.GetProperties())
