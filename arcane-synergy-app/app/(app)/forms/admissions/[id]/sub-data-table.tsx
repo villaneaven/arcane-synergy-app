@@ -42,13 +42,11 @@ import { TransferQuickView } from "./transfer-quick-view";
 const COLUMN_VISIBILITY_STORAGE_KEY = "transfers-table-column-visibility";
 
 /** Text fields the search box looks through. */
-function matchesSearch(transfer: Transfer, search: string) {
+export function matchesSearch(transfer: Transfer, search: string) {
   const term = search.trim().toLowerCase();
   if (!term) return true;
   return [
-    transfer.type,
     transfer.facility,
-    transfer.facilityType,
     transfer.dx,
     transfer.notificationSource,
     transfer.dischargeTo,
