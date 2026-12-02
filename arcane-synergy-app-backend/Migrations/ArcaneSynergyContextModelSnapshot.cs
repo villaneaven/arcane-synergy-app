@@ -342,6 +342,7 @@ namespace arcane_synergy_app_backend.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
                     b.HasKey("PatientID");

@@ -5,6 +5,7 @@ using arcane_synergy_app_backend.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace arcane_synergy_app_backend.Tests;
 
@@ -20,10 +21,19 @@ internal static class TestDb
     /// User the context attributes edit history to. Null stands in for a save
     /// made outside a request, which is recorded as "system".
     /// </param>
-    public static ArcaneSynergyContext CreateContext(string? userName = null)
+    /// <param name="databaseName">
+    /// Pass the same name to several contexts to have them share one store,
+    /// e.g. to stand in for two users saving the same row.
+    /// </param>
+    /// <param name="interceptors">Hooks into the context, e.g. to act mid-save.</param>
+    public static ArcaneSynergyContext CreateContext(
+        string? userName = null,
+        string? databaseName = null,
+        params IInterceptor[] interceptors)
     {
         var options = new DbContextOptionsBuilder<ArcaneSynergyContext>()
-            .UseInMemoryDatabase($"test-{Guid.NewGuid()}")
+            .UseInMemoryDatabase(databaseName ?? $"test-{Guid.NewGuid()}")
+            .AddInterceptors(interceptors)
             .Options;
 
         return new ArcaneSynergyContext(options, new StubCurrentUserAccessor(userName));
