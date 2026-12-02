@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
-import { CalendarIcon, ListFilter, Search, X } from "lucide-react";
+import { CalendarIcon, ListFilter, X } from "lucide-react";
 
+import { SearchInput } from "@/components/data-table/search-input";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -280,16 +280,12 @@ export function AdmissionsFilters({
   return (
     <div className="flex flex-col gap-3 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-          <Input
-            placeholder="Search name or MRN…"
-            value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="pl-8"
-            aria-label="Search admissions by patient name or MRN"
-          />
-        </div>
+        <SearchInput
+          placeholder="Search name or MRN…"
+          value={searchValue}
+          onChange={onSearchChange}
+          aria-label="Search admissions by patient name or MRN"
+        />
 
         <Popover>
           <PopoverTrigger asChild>
