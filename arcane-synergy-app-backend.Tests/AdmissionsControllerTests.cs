@@ -45,29 +45,39 @@ public class AdmissionsControllerTests
         Assert.Equal(2, payload.Array("items").Count);
     }
 
-    [Fact]
-    public async Task GetAdmissions_SearchMatchesPatientNameAndMrnPrefix()
+    [Theory]
+    [InlineData("Hopper", new[] { 2 })]
+    [InlineData("Grace", new[] { 2 })]             // first name
+    [InlineData("Gra", new[] { 2 })]               // prefix (case is left to SQL Server's collation)
+    [InlineData("Grace Hopper", new[] { 2 })]
+    [InlineData("Hopper, Grace", new[] { 2 })]
+    [InlineData("Cruz", new[] { 3 })]              // later word of a last name
+    [InlineData("B200", new[] { 2 })]              // MRN
+    [InlineData("  Ada  ", new[] { 1 })]
+    [InlineData("Ada Hopper", new int[0])]          // every word must match
+    [InlineData("Turing", new int[0])]
+    public async Task GetAdmissions_SearchMatchesEveryWordAgainstNameOrMrn(string search, int[] expectedAdmissionIds)
     {
         using var context = TestDb.CreateContext();
         context.Patients.AddRange(
             TestDb.Patient(1, firstName: "Ada", lastName: "Lovelace", mrn: "A100"),
-            TestDb.Patient(2, firstName: "Grace", lastName: "Hopper", mrn: "B200"));
+            TestDb.Patient(2, firstName: "Grace", lastName: "Hopper", mrn: "B200"),
+            TestDb.Patient(3, firstName: "Juana", lastName: "De La Cruz", mrn: "C300"));
         context.Admissions.AddRange(
             TestDb.Admission(1, 1, new DateTime(2025, 1, 10)),
-            TestDb.Admission(2, 2, new DateTime(2025, 1, 11)));
+            TestDb.Admission(2, 2, new DateTime(2025, 1, 11)),
+            TestDb.Admission(3, 3, new DateTime(2025, 1, 12)));
         await context.SaveChangesAsync();
 
         var controller = new AdmissionsController(context);
 
-        // FullName is "Last, First", so the prefix search matches on last name.
-        var byName = (await controller.GetAdmissions(search: "Hopper")).OkJson();
-        Assert.Equal(1, byName.Int("totalCount"));
+        var listed = (await controller.GetAdmissions(search: search)).OkJson()
+            .Array("items").Select(a => a!.Int("AdmissionId")).OrderBy(id => id);
+        Assert.Equal(expectedAdmissionIds, listed);
 
-        var byMrn = (await controller.GetAdmissions(search: "A100")).OkJson();
-        Assert.Equal(1, byMrn.Int("totalCount"));
-
-        var noMatch = (await controller.GetAdmissions(search: "Turing")).OkJson();
-        Assert.Equal(0, noMatch.Int("totalCount"));
+        var exported = (await controller.GetAdmissionsForExport(search: search))
+            .OkValue<List<Admission>>().Select(a => a.AdmissionId).OrderBy(id => id);
+        Assert.Equal(expectedAdmissionIds, exported);
     }
 
     [Fact]
