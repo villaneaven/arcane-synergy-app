@@ -3,6 +3,8 @@ import { Patient } from "../columns";
 import { Admission } from "../../admissions/columns";
 import { PatientAdmissionsTable } from "./patient-admissions-table";
 import { getServerApiBaseUrl } from "@/lib/api";
+import { parseRouteId } from "@/lib/route-id";
+import { notFound } from "next/navigation";
 
 const SECTION_COLORS = {
   personalInfo: {
@@ -42,6 +44,7 @@ type PatientPageProps = {
 export default async function PatientPage({ params }: PatientPageProps) {
   const accessToken = await getAccessToken();
   const { id } = await params;
+  if (parseRouteId(id) === null) notFound();
 
   const init: RequestInit = {
     cache: "no-store",
@@ -54,6 +57,8 @@ export default async function PatientPage({ params }: PatientPageProps) {
     fetch(`${getServerApiBaseUrl()}/api/Patients/${id}`, init),
     fetch(`${getServerApiBaseUrl()}/api/admissions/patient/${id}`, init),
   ]);
+
+  if (res.status === 404) notFound();
 
   if (!res.ok) {
     throw new Error("Failed to fetch patient");
