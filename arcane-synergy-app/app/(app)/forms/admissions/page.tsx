@@ -2,7 +2,10 @@ import { cookies } from "next/headers";
 import { Admission } from "./columns";
 import { AdmissionsTableWrapper } from "./admissions-table-wrapper";
 import { getAccessToken } from "@/lib/auth";
-import { PAGE_SIZE_COOKIE, parsePageSize } from "./page-size";
+import {
+  PAGE_SIZE_COOKIES,
+  parsePageSize,
+} from "@/components/data-table/page-size";
 import { getServerApiBaseUrl } from "@/lib/api";
 
 interface AdmissionsResponse {
@@ -15,7 +18,7 @@ interface AdmissionsResponse {
 export default async function Admissions() {
   const accessToken = await getAccessToken();
   const cookieStore = await cookies();
-  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIE)?.value);
+  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIES.admissions)?.value);
 
   const res = await fetch(
     `${getServerApiBaseUrl()}/api/admissions?page=1&pageSize=${pageSize}`,

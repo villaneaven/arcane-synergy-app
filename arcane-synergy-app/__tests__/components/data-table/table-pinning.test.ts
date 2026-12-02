@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getCellClassName,
   getHeadClassName,
-} from "@/app/(app)/forms/admissions/table-pinning";
+} from "@/components/data-table/table-pinning";
 
 describe("table pinning", () => {
   it("places a left-pinned column after the select column by default", () => {

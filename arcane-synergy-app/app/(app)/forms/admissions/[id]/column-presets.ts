@@ -1,4 +1,4 @@
-import { DEFAULT_PRESET_ID, type ColumnPreset } from "../column-presets";
+import { DEFAULT_PRESET_ID, type ColumnPreset } from "@/components/data-table/column-presets";
 
 export const TRANSFER_COLUMN_PRESETS: ColumnPreset[] = [
   {

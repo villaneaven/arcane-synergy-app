@@ -67,13 +67,13 @@ import {
   getDefaultVisibility,
   getPresetVisibility,
   isPresetActive,
-} from "../column-presets";
+} from "@/components/data-table/column-presets";
 import {
   getCellClassName,
   getHeadClassName,
   isInteractiveTarget,
-} from "../table-pinning";
-import { useSavedColumnVisibility } from "../use-saved-column-visibility";
+} from "@/components/data-table/table-pinning";
+import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 import { TRANSFER_COLUMN_PRESETS } from "./column-presets";
 import type { Transfer } from "./columns";
 import { TransferQuickView } from "./transfer-quick-view";
