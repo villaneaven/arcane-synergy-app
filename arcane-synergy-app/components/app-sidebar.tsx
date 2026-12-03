@@ -255,15 +255,12 @@ export function AppSidebar() {
               )}
               <SidebarMenuItem key={"Reports"}>
                 <SidebarMenuButton
-                  asChild
-                  isActive={pathname.startsWith("/reports")}
-                  className={ACTIVE_ITEM_CLASS}
+                  disabled
                   tooltip="Reports"
+                  className="disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-sidebar-foreground disabled:active:bg-transparent"
                 >
-                  <Link href={"/reports"}>
-                    <ClipboardCheck />
-                    <span>{"Reports"}</span>
-                  </Link>
+                  <ClipboardCheck />
+                  <span>{"Reports"}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
