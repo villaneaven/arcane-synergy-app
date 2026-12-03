@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getToken } from "next-auth/jwt";
- 
+import { RETURN_TO_HEADER, safeReturnTo } from "@/lib/return-to";
+
 // 1. Specify public routes (everything else is protected)
 const publicRoutes = ['/login']
 
@@ -16,19 +17,29 @@ export default async function proxy(req: NextRequest) {
   });
   const isAuthenticated = !!token;
 
-  // 4. Redirect to /login if the user is not authenticated and trying to access protected route
+  // 4. Redirect to /login if the user is not authenticated and trying to access
+  // a protected route, remembering the page so sign-in can return to it
   if (!isPublicRoute && !isAuthenticated) {
-    return NextResponse.redirect(new URL("/login", req.nextUrl));
+    const loginUrl = new URL("/login", req.nextUrl);
+    const returnTo = safeReturnTo(path + req.nextUrl.search);
+    if (returnTo) loginUrl.searchParams.set("callbackUrl", returnTo);
+    return NextResponse.redirect(loginUrl);
   }
 
-  // 5. Redirect to / if the user is authenticated and trying to access public route
+  // 5. Redirect an authenticated user away from the public route, back to the
+  // page they were sent to sign in from (or the home page)
   if (isPublicRoute && isAuthenticated) {
-    return NextResponse.redirect(new URL("/", req.nextUrl));
+    const returnTo = safeReturnTo(req.nextUrl.searchParams.get("callbackUrl"));
+    return NextResponse.redirect(new URL(returnTo ?? "/", req.nextUrl));
   }
 
-  return NextResponse.next();
+  // 6. Tell Server Components which page this is, so getAccessToken can send
+  // the user back here if their session has to be renewed
+  const headers = new Headers(req.headers);
+  headers.set(RETURN_TO_HEADER, path + req.nextUrl.search);
+  return NextResponse.next({ request: { headers } });
 }
- 
+
 // Routes Proxy should not run on
 export const config = {
   matcher: ['/((?!api|_next/static|_next/image|.*\\.png$).*)'],
