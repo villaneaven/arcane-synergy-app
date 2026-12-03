@@ -4,15 +4,17 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { LoginForm } from "@/components/login-form"
+import { safeReturnTo } from "@/lib/return-to"
 
 export default function LoginPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
 
   useEffect(() => {
-    // If user is already logged in, redirect to home page
+    // If user is already logged in, send them to the page they came from
     if (status === "authenticated" && session) {
-      router.push("/");
+      const callbackUrl = new URLSearchParams(window.location.search).get("callbackUrl");
+      router.push(safeReturnTo(callbackUrl) ?? "/");
     }
   }, [status, session, router]);
 
