@@ -364,13 +364,13 @@ public class AdmissionsController : ControllerBase
             .Include(a => a.Patient)
             .AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        var terms = PatientSearch.SplitTerms(search);
+        if (terms.Count > 0)
         {
-            var term = search.Trim();
-            query = query.Where(a =>
-                a.Patient != null &&
-                ((a.Patient.FullName != null && a.Patient.FullName.StartsWith(term)) ||
-                 (a.Patient.MRN != null && a.Patient.MRN.StartsWith(term))));
+            var matchingPatientIds = PatientSearch
+                .Matching(_context.Patients.AsNoTracking(), terms)
+                .Select(p => p.PatientID);
+            query = query.Where(a => matchingPatientIds.Contains(a.PatientID));
         }
 
         if (!string.IsNullOrWhiteSpace(admissionType))
