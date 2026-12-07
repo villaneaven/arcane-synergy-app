@@ -1,40 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { useSession } from "next-auth/react";
-import { toast } from "sonner";
-import { Columns3, ListFilter, Search } from "lucide-react";
-
+import { ListFilter, Search } from "lucide-react";
 import {
   ColumnDef,
+  RowSelectionState,
   SortingState,
-  flexRender,
   getCoreRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -49,31 +27,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { ButtonLoading } from "@/components/button-loading";
 import { NewTransferDialog } from "@/components/new-transfer-dialog";
-import { API_BASE_URL } from "@/lib/api";
+import { BulkDeleteButton } from "@/components/data-table/bulk-delete-button";
+import { ColumnsMenu } from "@/components/data-table/columns-menu";
+import { DataTableGrid } from "@/components/data-table/data-table-grid";
+import { useColumnViews } from "@/components/data-table/use-column-views";
 import { FACILITY_TYPE_OPTIONS, TYPE_OPTIONS } from "@/lib/admission-options";
 
 import { FilterChip } from "../admissions-filters";
-import {
-  getDefaultVisibility,
-  getPresetVisibility,
-  isPresetActive,
-} from "@/components/data-table/column-presets";
-import {
-  getCellClassName,
-  getHeadClassName,
-  isInteractiveTarget,
-} from "@/components/data-table/table-pinning";
-import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 import { TRANSFER_COLUMN_PRESETS } from "./column-presets";
 import type { Transfer } from "./columns";
 import { TransferQuickView } from "./transfer-quick-view";
@@ -104,16 +65,18 @@ interface DataTableProps<TValue> {
   admissionId: string;
 }
 
+/**
+ * An admission's transfers. Unlike the list pages, every transfer is already
+ * loaded, so searching, filtering, sorting and paging happen in the browser.
+ */
 export function SubDataTable<TValue>({
   columns,
   data,
   onTransferAdded,
   admissionId,
 }: DataTableProps<TValue>) {
-  const { data: session } = useSession();
   const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [isDeleting, setIsDeleting] = React.useState(false);
-  const [rowSelection, setRowSelection] = React.useState({});
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [search, setSearch] = React.useState("");
   const [type, setType] = React.useState("all");
   const [facilityType, setFacilityType] = React.useState("all");
@@ -124,25 +87,10 @@ export function SubDataTable<TValue>({
     [columns, onTransferAdded],
   );
 
-  const hideableColumnIds = React.useMemo(
-    () =>
-      columnsWithCallbacks
-        .filter((column) => column.enableHiding !== false)
-        .map(
-          (column) =>
-            column.id ??
-            String((column as { accessorKey?: string }).accessorKey),
-        ),
-    [columnsWithCallbacks],
-  );
-
-  const {
-    visibility: columnVisibility,
-    onVisibilityChange,
-    applyVisibility,
-  } = useSavedColumnVisibility(
+  const { columnVisibility, onColumnVisibilityChange, views } = useColumnViews(
+    columnsWithCallbacks,
     COLUMN_VISIBILITY_STORAGE_KEY,
-    getDefaultVisibility(hideableColumnIds, TRANSFER_COLUMN_PRESETS),
+    TRANSFER_COLUMN_PRESETS,
   );
 
   const filteredData = React.useMemo(
@@ -164,7 +112,7 @@ export function SubDataTable<TValue>({
     getPaginationRowModel: getPaginationRowModel(),
     onSortingChange: setSorting,
     getSortedRowModel: getSortedRowModel(),
-    onColumnVisibilityChange: onVisibilityChange,
+    onColumnVisibilityChange,
     onRowSelectionChange: setRowSelection,
     state: {
       sorting,
@@ -172,6 +120,8 @@ export function SubDataTable<TValue>({
       rowSelection,
     },
   });
+
+  const selectedRows = table.getSelectedRowModel().rows;
 
   const selectFilters = [
     {
@@ -196,48 +146,6 @@ export function SubDataTable<TValue>({
   const quickViewTransfer =
     data.find((transfer) => String(transfer.transferId) === quickViewId) ??
     null;
-
-  const handleDelete = async () => {
-    const selectedRowIds = table
-      .getSelectedRowModel()
-      .rows.map((row) => row.original.transferId);
-    const accessToken = (session as { access_token?: string })?.access_token;
-
-    setIsDeleting(true);
-    try {
-      for (const transferId of selectedRowIds) {
-        const response = await fetch(
-          `${API_BASE_URL}/api/transfers/${transferId}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error(`Failed to delete transfer ${transferId}`);
-        }
-      }
-
-      setRowSelection({});
-
-      if (onTransferAdded) {
-        onTransferAdded();
-      }
-      toast.success("Selected transfer(s) deleted successfully.", {
-        position: "top-center",
-      });
-    } catch (error) {
-      console.error("Error deleting transfers:", error);
-      toast.error("Failed to delete selected transfer(s). Try again later.", {
-        position: "top-center",
-      });
-    } finally {
-      setIsDeleting(false);
-    }
-  };
 
   return (
     <div>
@@ -319,95 +227,23 @@ export function SubDataTable<TValue>({
           </Popover>
 
           <div className="ml-auto flex flex-wrap gap-2">
-            {isDeleting ? (
-              <ButtonLoading />
-            ) : (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="destructive"
-                    disabled={
-                      table.getSelectedRowModel().rows.length === 0 ||
-                      isDeleting
-                    }
-                  >
-                    Delete
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent size="sm">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete transfer(s)?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently delete the selected transfer(s).
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel variant="outline">
-                      Cancel
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={handleDelete}
-                    >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
+            <BulkDeleteButton
+              selectedIds={selectedRows.map((row) =>
+                String(row.original.transferId),
+              )}
+              resource="transfers"
+              noun="transfer"
+              description="This will permanently delete the selected transfer(s)."
+              onDeleted={() => {
+                setRowSelection({});
+                onTransferAdded?.();
+              }}
+            />
             <NewTransferDialog
               onTransferAdded={onTransferAdded}
               admissionId={admissionId}
             />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  <Columns3 className="size-4" />
-                  Columns
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="max-h-[70vh] overflow-y-auto"
-              >
-                <DropdownMenuLabel>Views</DropdownMenuLabel>
-                {TRANSFER_COLUMN_PRESETS.map((preset) => (
-                  <DropdownMenuCheckboxItem
-                    key={preset.id}
-                    checked={isPresetActive(
-                      preset,
-                      hideableColumnIds,
-                      columnVisibility,
-                    )}
-                    onCheckedChange={() =>
-                      applyVisibility(
-                        getPresetVisibility(preset, hideableColumnIds),
-                      )
-                    }
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {preset.label}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Columns</DropdownMenuLabel>
-                {table
-                  .getAllColumns()
-                  .filter((column) => column.getCanHide())
-                  .map((column) => (
-                    <DropdownMenuCheckboxItem
-                      key={column.id}
-                      checked={column.getIsVisible()}
-                      onCheckedChange={(value) =>
-                        column.toggleVisibility(!!value)
-                      }
-                      onSelect={(e) => e.preventDefault()}
-                    >
-                      {column.columnDef.meta?.label ?? column.id}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ColumnsMenu table={table} views={views} />
           </div>
         </div>
 
@@ -432,85 +268,18 @@ export function SubDataTable<TValue>({
           </div>
         ) : null}
       </div>
-      <div className="overflow-hidden rounded-md border">
-        <Table containerClassName="max-h-[70vh]">
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id} className="hover:bg-transparent">
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className={getHeadClassName(
-                      header.column.id,
-                      header.column.columnDef.meta?.pin,
-                    )}
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                  tabIndex={0}
-                  onClick={(e: React.MouseEvent) => {
-                    // Ignore clicks from portals (menus, dialogs) and controls.
-                    if (!e.currentTarget.contains(e.target as Node)) return;
-                    if (isInteractiveTarget(e.target)) return;
-                    setQuickViewId(row.id);
-                  }}
-                  onKeyDown={(e: React.KeyboardEvent) => {
-                    if (e.key === "Enter" && e.target === e.currentTarget) {
-                      setQuickViewId(row.id);
-                    }
-                  }}
-                  className="group focus-visible:outline-ring cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2"
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={getCellClassName(
-                        cell.column.id,
-                        cell.column.columnDef.meta?.pin,
-                      )}
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={table.getVisibleLeafColumns().length}
-                  className="h-24 text-center"
-                >
-                  {data.length === 0
-                    ? "No transfers yet."
-                    : "No transfers match the filters."}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTableGrid
+        table={table}
+        onRowOpen={(row) => setQuickViewId(String(row.transferId))}
+        emptyMessage={
+          data.length === 0
+            ? "No transfers yet."
+            : "No transfers match the filters."
+        }
+      />
       <div className="flex items-center justify-end space-x-2 py-4">
         <div className="text-muted-foreground flex-1 text-sm">
-          {table.getSelectedRowModel().rows.length} of {filteredData.length}{" "}
-          row(s) selected.
+          {selectedRows.length} of {filteredData.length} row(s) selected.
         </div>
         <Button
           variant="outline"
