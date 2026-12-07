@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useSavedColumnVisibility } from "@/app/(app)/forms/admissions/use-saved-column-visibility";
+import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 
 const KEY = "test-columns";
 const defaults = { name: true, mrn: true, notes: false };

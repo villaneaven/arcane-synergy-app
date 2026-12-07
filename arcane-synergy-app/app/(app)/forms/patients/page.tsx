@@ -2,7 +2,10 @@ import { cookies } from "next/headers";
 import { Patient } from "./columns";
 import { PatientsTableWrapper } from "./patients-table-wrapper";
 import { getAccessToken } from "@/lib/auth";
-import { PAGE_SIZE_COOKIE, parsePageSize } from "./page-size";
+import {
+  PAGE_SIZE_COOKIES,
+  parsePageSize,
+} from "@/components/data-table/page-size";
 import { getServerApiBaseUrl } from "@/lib/api";
 
 interface PatientsResponse {
@@ -15,7 +18,7 @@ interface PatientsResponse {
 export default async function Patients() {
   const accessToken = await getAccessToken();
   const cookieStore = await cookies();
-  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIE)?.value);
+  const pageSize = parsePageSize(cookieStore.get(PAGE_SIZE_COOKIES.patients)?.value);
 
   const res = await fetch(
     `${getServerApiBaseUrl()}/api/patients?page=1&pageSize=${pageSize}`,

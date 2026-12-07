@@ -61,17 +61,17 @@ import { API_BASE_URL } from "@/lib/api";
 
 import { AdmissionsFilters } from "./admissions-filters";
 import {
-  COLUMN_PRESETS,
   getDefaultVisibility,
   getPresetVisibility,
   isPresetActive,
-} from "./column-presets";
+} from "@/components/data-table/column-presets";
+import { ADMISSION_COLUMN_PRESETS } from "./column-presets";
 import {
   getCellClassName,
   getHeadClassName,
   isInteractiveTarget,
-} from "./table-pinning";
-import { useSavedColumnVisibility } from "./use-saved-column-visibility";
+} from "@/components/data-table/table-pinning";
+import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 
 const COLUMN_VISIBILITY_STORAGE_KEY = "admissions-table-column-visibility";
 
@@ -213,7 +213,7 @@ export function DataTable<
     applyVisibility,
   } = useSavedColumnVisibility(
     COLUMN_VISIBILITY_STORAGE_KEY,
-    getDefaultVisibility(hideableColumnIds),
+    getDefaultVisibility(hideableColumnIds, ADMISSION_COLUMN_PRESETS),
   );
 
   const [rowSelection, setRowSelection] = React.useState({});
@@ -741,7 +741,7 @@ export function DataTable<
                 className="max-h-[70vh] overflow-y-auto"
               >
                 <DropdownMenuLabel>Views</DropdownMenuLabel>
-                {COLUMN_PRESETS.map((preset) => (
+                {ADMISSION_COLUMN_PRESETS.map((preset) => (
                   <DropdownMenuCheckboxItem
                     key={preset.id}
                     checked={isPresetActive(

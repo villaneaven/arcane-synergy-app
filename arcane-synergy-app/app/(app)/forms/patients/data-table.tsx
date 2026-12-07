@@ -60,13 +60,13 @@ import {
   getDefaultVisibility,
   getPresetVisibility,
   isPresetActive,
-} from "../admissions/column-presets";
+} from "@/components/data-table/column-presets";
 import {
   getCellClassName,
   getHeadClassName,
   isInteractiveTarget,
-} from "../admissions/table-pinning";
-import { useSavedColumnVisibility } from "../admissions/use-saved-column-visibility";
+} from "@/components/data-table/table-pinning";
+import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 import { PATIENT_COLUMN_PRESETS } from "./column-presets";
 import { PatientsFilters } from "./patients-filters";
 

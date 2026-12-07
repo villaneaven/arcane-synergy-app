@@ -1,4 +1,4 @@
-import { DEFAULT_PRESET_ID, type ColumnPreset } from "../admissions/column-presets";
+import { DEFAULT_PRESET_ID, type ColumnPreset } from "@/components/data-table/column-presets";
 
 export const PATIENT_COLUMN_PRESETS: ColumnPreset[] = [
   {

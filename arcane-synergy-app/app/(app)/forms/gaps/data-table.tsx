@@ -43,12 +43,12 @@ import {
   getDefaultVisibility,
   getPresetVisibility,
   isPresetActive,
-} from "../admissions/column-presets";
+} from "@/components/data-table/column-presets";
 import {
   getCellClassName,
   getHeadClassName,
-} from "../admissions/table-pinning";
-import { useSavedColumnVisibility } from "../admissions/use-saved-column-visibility";
+} from "@/components/data-table/table-pinning";
+import { useSavedColumnVisibility } from "@/components/data-table/use-saved-column-visibility";
 import { GAP_COLUMN_PRESETS } from "./column-presets";
 import {
   DEFAULT_GAP_FILTERS,
