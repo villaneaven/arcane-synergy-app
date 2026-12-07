@@ -203,6 +203,9 @@ public class PatientsController : ControllerBase
         var existing = await _context.Patients.FindAsync(id);
         if (existing == null) return NotFound();
 
+        if (patient.Version != default && patient.Version != existing.Version)
+            return PatientChangedConflict();
+
         NormalizeMrnAndGroup(patient);
 
         if (patient.MRN != null)
@@ -230,6 +233,10 @@ public class PatientsController : ControllerBase
         {
             await _context.SaveChangesAsync();
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            return PatientChangedConflict();
+        }
         catch (DbUpdateException ex) when (IsMrnGroupUniqueViolation(ex))
         {
             return Conflict("Another patient in the same group has the same MRN.");
@@ -237,6 +244,19 @@ public class PatientsController : ControllerBase
 
         return NoContent();
     }
+
+    /// <summary>
+    /// Code in the 409 body that tells a stale-copy conflict apart from the
+    /// duplicate-MRN conflict, which shares the status code.
+    /// </summary>
+    public const string PatientChangedCode = "patient_changed";
+
+    public record ConflictResponse(string Code, string Message);
+
+    private ConflictObjectResult PatientChangedConflict() =>
+        Conflict(new ConflictResponse(
+            PatientChangedCode,
+            "This patient was changed by someone else after you opened it."));
 
     /// <summary>
     /// The (MRN, Group) unique index only exempts NULL MRNs, so a blank MRN must
