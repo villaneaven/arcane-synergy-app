@@ -77,6 +77,17 @@ public class TransfersControllerTests
     }
 
     [Fact]
+    public async Task GetTransfers_RejectsPageOffsetBeyondIntRange()
+    {
+        using var context = TestDb.CreateContext();
+        var controller = new TransfersController(context);
+
+        var result = await controller.GetTransfers(page: int.MaxValue, pageSize: 100);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
     public async Task GetTransfers_PagesThroughResultsAndReportsTotalCount()
     {
         using var context = TestDb.CreateContext();

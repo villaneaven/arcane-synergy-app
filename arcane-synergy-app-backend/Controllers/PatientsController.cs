@@ -31,8 +31,9 @@ public class PatientsController : ControllerBase
         [FromQuery] string? insurance = null,
         [FromQuery] string? clinic = null)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
+        if (Paging.Normalize(page, pageSize) is not { } paging)
+            return BadRequest(Paging.PageTooLargeMessage);
+        (page, pageSize) = (paging.Page, paging.PageSize);
 
         var query = _context.Patients.AsNoTracking();
 
@@ -84,11 +85,8 @@ public class PatientsController : ControllerBase
 
         var totalCount = await query.CountAsync();
 
-        var skipLong = ((long)page - 1) * pageSize;
-        if (skipLong > int.MaxValue) return BadRequest("Requested page is too large.");
-
         var patients = await query
-            .Skip((int)skipLong)
+            .Skip(paging.Skip)
             .Take(pageSize)
             .ToListAsync();
 
