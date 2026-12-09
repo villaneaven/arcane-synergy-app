@@ -48,15 +48,16 @@ public class TransfersController : ControllerBase
 		[FromQuery] string? sortBy = null,
 		[FromQuery] string? sortDir = "desc")
 	{
-		page = Math.Max(page, 1);
-		pageSize = Math.Clamp(pageSize, 1, 100);
+		if (Paging.Normalize(page, pageSize) is not { } paging)
+			return BadRequest(Paging.PageTooLargeMessage);
+		(page, pageSize) = (paging.Page, paging.PageSize);
 
 		var query = ApplyTransfersSort(_context.Transfers.AsNoTracking(), sortBy, sortDir);
 
 		var totalCount = await query.CountAsync();
 
 		var transfers = await query
-			.Skip((page - 1) * pageSize)
+			.Skip(paging.Skip)
 			.Take(pageSize)
 			.ToListAsync();
 

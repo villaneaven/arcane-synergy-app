@@ -37,8 +37,9 @@ public class AdmissionsController : ControllerBase
         [FromQuery] string? sortDir = "desc",
         [FromQuery] DateOnly? today = null)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
+        if (Paging.Normalize(page, pageSize) is not { } paging)
+            return BadRequest(Paging.PageTooLargeMessage);
+        (page, pageSize) = (paging.Page, paging.PageSize);
 
         var query = BuildAdmissionsListQuery(search, admissionType, group, status, facilityType, startDate, endDate);
         query = ApplyAdmissionsSort(query, sortBy, sortDir);
@@ -46,7 +47,7 @@ public class AdmissionsController : ControllerBase
         var totalCount = await query.CountAsync();
 
         var admissions = await query
-            .Skip((page - 1) * pageSize)
+            .Skip(paging.Skip)
             .Take(pageSize)
             .ToListAsync();
         ApplyPatientEngagement(admissions, today);
