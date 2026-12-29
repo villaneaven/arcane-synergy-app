@@ -42,14 +42,13 @@ public class GapsController : ControllerBase
 
         var query = _context.GapWorklist.AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        foreach (var term in PatientSearch.SplitTerms(search))
         {
-            var term = search.Trim();
+            var nameTerm = term.ToUpperInvariant();
+            var idPrefix = term.ToUpperInvariant();
             query = query.Where(g =>
-                (g.Name != null && g.Name.Contains(term)) ||
-                g.MemberId.StartsWith(term) ||
-                g.MetricType.Contains(term) ||
-                (g.ProviderName != null && g.ProviderName.Contains(term)));
+                (g.Name != null && g.Name.ToUpper().Contains(nameTerm)) ||
+                g.MemberId.ToUpper().StartsWith(idPrefix));
         }
 
         if (!string.IsNullOrWhiteSpace(insurance))
