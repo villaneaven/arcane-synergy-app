@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ListFilter, Search } from "lucide-react";
+import { ListFilter } from "lucide-react";
 
+import { SearchInput } from "@/components/data-table/search-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -104,16 +104,12 @@ export function GapsFilters({
   return (
     <div className="flex flex-col gap-3 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-          <Input
-            placeholder="Search member name or ID…"
-            value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="pl-8"
-            aria-label="Search gaps by member name or member ID"
-          />
-        </div>
+        <SearchInput
+          placeholder="Search member name or ID…"
+          value={searchValue}
+          onChange={onSearchChange}
+          aria-label="Search gaps by member name or member ID"
+        />
 
         <Popover>
           <PopoverTrigger asChild>
