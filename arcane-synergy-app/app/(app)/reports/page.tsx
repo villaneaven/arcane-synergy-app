@@ -1,5 +1,5 @@
+import AppNotFound from "../not-found";
+
 export default function Reports() {
-    return (
-        <h1>Reports Page</h1>
-    );
+  return <AppNotFound />;
 }
