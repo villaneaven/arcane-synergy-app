@@ -17,24 +17,52 @@ function redirectTarget(response: Response) {
   return location ? new URL(location).pathname : null;
 }
 
+/** The redirect's same-site target, query included. */
+function redirectPathAndQuery(response: Response) {
+  const url = new URL(response.headers.get("location")!);
+  return url.pathname + url.search;
+}
+
+/** A request header the proxy passes on to the page it lets through. */
+function forwardedHeader(response: Response, name: string) {
+  return response.headers.get(`x-middleware-request-${name}`);
+}
+
 beforeEach(() => {
   getToken.mockReset();
 });
 
 describe("proxy", () => {
-  it("sends a signed-out visitor on a protected page to /login", async () => {
+  it("sends a signed-out visitor on a protected page to /login, remembering the page", async () => {
     getToken.mockResolvedValue(null);
 
     const response = await proxy(request("/forms/patients"));
 
     expect(response.status).toBe(307);
-    expect(redirectTarget(response)).toBe("/login");
+    expect(redirectPathAndQuery(response)).toBe(
+      "/login?callbackUrl=%2Fforms%2Fpatients",
+    );
+  });
+
+  it("remembers the query string of the page a signed-out visitor asked for", async () => {
+    getToken.mockResolvedValue(null);
+
+    const response = await proxy(
+      request("/forms/admissions?status=Open&page=2"),
+    );
+
+    const callbackUrl = new URL(
+      response.headers.get("location")!,
+    ).searchParams.get("callbackUrl");
+    expect(callbackUrl).toBe("/forms/admissions?status=Open&page=2");
   });
 
   it("protects the home page too", async () => {
     getToken.mockResolvedValue(null);
 
-    expect(redirectTarget(await proxy(request("/")))).toBe("/login");
+    const response = await proxy(request("/"));
+
+    expect(redirectPathAndQuery(response)).toBe("/login");
   });
 
   it("lets a signed-out visitor reach /login", async () => {
@@ -54,6 +82,33 @@ describe("proxy", () => {
     expect(redirectTarget(response)).toBe("/");
   });
 
+  it("sends a signed-in user on /login back to the page they came from", async () => {
+    getToken.mockResolvedValue({ sub: "user" });
+
+    const response = await proxy(
+      request("/login?callbackUrl=%2Fforms%2Fpatients%2F7%3Ftab%3Dhistory"),
+    );
+
+    expect(redirectPathAndQuery(response)).toBe(
+      "/forms/patients/7?tab=history",
+    );
+  });
+
+  it.each([
+    "//evil.test/phish",
+    "https://evil.test/",
+    "/\\evil.test",
+    "/login",
+  ])("ignores the unsafe callbackUrl %s and goes home", async (callbackUrl) => {
+    getToken.mockResolvedValue({ sub: "user" });
+
+    const response = await proxy(
+      request(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`),
+    );
+
+    expect(response.headers.get("location")).toBe("https://app.example.test/");
+  });
+
   it("lets a signed-in user through to a protected page", async () => {
     getToken.mockResolvedValue({ sub: "user" });
 
@@ -61,6 +116,26 @@ describe("proxy", () => {
 
     expect(redirectTarget(response)).toBeNull();
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("tells the page it lets through which page is being rendered", async () => {
+    getToken.mockResolvedValue({ sub: "user" });
+
+    const response = await proxy(request("/forms/gaps?insurance=Acme"));
+
+    expect(forwardedHeader(response, "x-return-to")).toBe(
+      "/forms/gaps?insurance=Acme",
+    );
+  });
+
+  it("overwrites a return path sent by the browser", async () => {
+    getToken.mockResolvedValue({ sub: "user" });
+    const req = request("/forms/patients");
+    req.headers.set("x-return-to", "//evil.test");
+
+    const response = await proxy(req);
+
+    expect(forwardedHeader(response, "x-return-to")).toBe("/forms/patients");
   });
 
   it("treats only the exact /login path as public", async () => {

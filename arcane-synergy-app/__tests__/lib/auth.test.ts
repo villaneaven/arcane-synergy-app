@@ -8,8 +8,10 @@ const redirect = vi.hoisted(() =>
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
 );
+const requestHeaders = vi.hoisted(() => ({ current: new Headers() }));
 
 vi.mock("next-auth", () => ({ getServerSession }));
+vi.mock("next/headers", () => ({ headers: async () => requestHeaders.current }));
 vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/app/api/auth/[...nextauth]/route", () => ({
   authOptions: { marker: "authOptions" },
@@ -22,6 +24,7 @@ const SIGN_IN = "/api/auth/signin?callbackUrl=%2F";
 beforeEach(() => {
   getServerSession.mockReset();
   redirect.mockClear();
+  requestHeaders.current = new Headers();
 });
 
 describe("getAccessToken", () => {
@@ -51,6 +54,27 @@ describe("getAccessToken", () => {
       access_token: "expired",
       error: "RefreshAccessTokenError",
     });
+
+    await expect(getAccessToken()).rejects.toThrow(`NEXT_REDIRECT:${SIGN_IN}`);
+  });
+
+  it("returns the user to the page they were on after signing in", async () => {
+    getServerSession.mockResolvedValue({
+      access_token: "expired",
+      error: "RefreshAccessTokenError",
+    });
+    requestHeaders.current = new Headers({
+      "x-return-to": "/forms/admissions/12?tab=transfers",
+    });
+
+    await expect(getAccessToken()).rejects.toThrow(
+      "NEXT_REDIRECT:/api/auth/signin?callbackUrl=%2Fforms%2Fadmissions%2F12%3Ftab%3Dtransfers",
+    );
+  });
+
+  it("falls back to the home page for a return path that leaves the site", async () => {
+    getServerSession.mockResolvedValue(null);
+    requestHeaders.current = new Headers({ "x-return-to": "//evil.test/phish" });
 
     await expect(getAccessToken()).rejects.toThrow(`NEXT_REDIRECT:${SIGN_IN}`);
   });
