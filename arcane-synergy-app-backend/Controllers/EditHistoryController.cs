@@ -1,5 +1,6 @@
 using arcane_synergy_app_backend.Data;
 using arcane_synergy_app_backend.Models;
+using arcane_synergy_app_backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,9 @@ public class EditHistoryController : ControllerBase
             [nameof(Admission)] = nameof(Admission),
             [nameof(Transfer)] = nameof(Transfer),
         };
+
+    /// <summary>History rows are small, so this list allows bigger pages than the others.</summary>
+    private const int MaxPageSize = 200;
 
     private readonly ArcaneSynergyContext _context;
 
@@ -49,8 +53,9 @@ public class EditHistoryController : ControllerBase
         if (string.IsNullOrWhiteSpace(entityId))
             return BadRequest("entityId is required.");
 
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 200);
+        if (Paging.Normalize(page, pageSize, MaxPageSize) is not { } paging)
+            return BadRequest(Paging.PageTooLargeMessage);
+        (page, pageSize) = (paging.Page, paging.PageSize);
 
         var query = _context.EditHistory
             .AsNoTracking()
@@ -61,7 +66,7 @@ public class EditHistoryController : ControllerBase
         var items = await query
             .OrderByDescending(h => h.ChangedAt)
             .ThenByDescending(h => h.EditHistoryId)
-            .Skip((page - 1) * pageSize)
+            .Skip(paging.Skip)
             .Take(pageSize)
             .Select(h => new
             {

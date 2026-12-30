@@ -26,6 +26,17 @@ public class AdmissionsControllerTests
     }
 
     [Fact]
+    public async Task GetAdmissions_RejectsPageOffsetBeyondIntRange()
+    {
+        using var context = TestDb.CreateContext();
+        var controller = new AdmissionsController(context);
+
+        var result = await controller.GetAdmissions(page: int.MaxValue, pageSize: 100);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
     public async Task GetAdmissions_PagesThroughResultsAndReportsTotalCount()
     {
         using var context = TestDb.CreateContext();

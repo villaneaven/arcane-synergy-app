@@ -245,6 +245,17 @@ public class EditHistoryTests
     }
 
     [Fact]
+    public async Task GetHistory_RejectsPageOffsetBeyondIntRange()
+    {
+        using var context = await SeededAdmissionAsync();
+        var controller = new EditHistoryController(context);
+
+        var result = await controller.GetHistory(nameof(Admission), "1", page: int.MaxValue, pageSize: 200);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
     public async Task GetHistory_PagesNewestFirstAndBreaksTimestampTiesByNewestRow()
     {
         using var context = await SeededAdmissionAsync();
