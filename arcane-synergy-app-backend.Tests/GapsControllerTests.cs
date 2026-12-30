@@ -61,8 +61,32 @@ public class GapsControllerTests
         Assert.IsType<BadRequestObjectResult>(result);
     }
 
+    [Theory]
+    [InlineData("Smith", new[] { "M100" })]                      // last name
+    [InlineData("Jones", new[] { "M100" })]                      // second word of a last name
+    [InlineData("Alice", new[] { "M100" })]                      // first name
+    [InlineData("alice", new[] { "M100" })]                      // any case; names are stored in capitals
+    [InlineData("Ali", new[] { "M100" })]                        // part of a name
+    [InlineData("Alice Smith", new[] { "M100" })]                // first then last, though stored "LAST, FIRST M"
+    [InlineData("Smith Jones, Alice", new[] { "M100" })]
+    [InlineData("  Alice  ", new[] { "M100" })]
+    [InlineData("Alice m100", new[] { "M100" })]                 // a word can match the member ID instead
+    [InlineData("Alice Brown", new string[0])]                   // every word must match the same member
+    public async Task GetGaps_SearchMatchesEveryWordAgainstNameOrMemberId(string search, string[] expected)
+    {
+        using var context = TestDb.CreateGapsContext();
+        await SeedAsync(
+            context,
+            TestDb.Gap("M100", name: "SMITH JONES, ALICE M"),
+            TestDb.Gap("M200", name: "BROWN, BOB"));
+
+        var controller = new GapsController(context);
+
+        Assert.Equal(expected, MemberIds((await controller.GetGaps(search: search)).OkJson()));
+    }
+
     [Fact]
-    public async Task GetGaps_SearchMatchesNameMetricAndProviderAnywhere()
+    public async Task GetGaps_SearchIgnoresMetricAndProvider()
     {
         using var context = TestDb.CreateGapsContext();
         await SeedAsync(
@@ -72,11 +96,8 @@ public class GapsControllerTests
 
         var controller = new GapsController(context);
 
-        Assert.Equal(new[] { "M100" }, MemberIds((await controller.GetGaps(search: "Smith")).OkJson()));
-        Assert.Equal(new[] { "M200" }, MemberIds((await controller.GetGaps(search: "Dr. Who")).OkJson()));
-        Assert.Equal(new[] { "M200" }, MemberIds((await controller.GetGaps(search: "BP")).OkJson()));
-
-        Assert.Equal(new[] { "M100" }, MemberIds((await controller.GetGaps(search: "  Smith  ")).OkJson()));
+        Assert.Empty(MemberIds((await controller.GetGaps(search: "Dr. Who")).OkJson()));
+        Assert.Empty(MemberIds((await controller.GetGaps(search: "BP")).OkJson()));
     }
 
     [Fact]

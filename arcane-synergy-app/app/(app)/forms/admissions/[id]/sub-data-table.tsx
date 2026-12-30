@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ListFilter, Search } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import {
   ColumnDef,
   RowSelectionState,
@@ -14,7 +14,6 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -29,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { NewTransferDialog } from "@/components/new-transfer-dialog";
 import { BulkDeleteButton } from "@/components/data-table/bulk-delete-button";
+import { SearchInput } from "@/components/data-table/search-input";
 import { ColumnsMenu } from "@/components/data-table/columns-menu";
 import { DataTableGrid } from "@/components/data-table/data-table-grid";
 import { useColumnViews } from "@/components/data-table/use-column-views";
@@ -157,16 +157,12 @@ export function SubDataTable<TValue>({
       />
       <div className="flex flex-col gap-3 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-            <Input
-              placeholder="Search facility, DX, notes…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="pl-8"
-              aria-label="Search transfers"
-            />
-          </div>
+          <SearchInput
+            placeholder="Search facility, DX, notes…"
+            value={search}
+            onChange={setSearch}
+            aria-label="Search transfers"
+          />
 
           <Popover>
             <PopoverTrigger asChild>
