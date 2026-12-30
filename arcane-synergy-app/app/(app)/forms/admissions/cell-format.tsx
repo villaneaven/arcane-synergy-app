@@ -83,15 +83,23 @@ export function Stacked({
   secondary,
 }: {
   primary: React.ReactNode;
-  secondary?: (string | null | undefined)[];
+  secondary?: (string | null | undefined)[] | (string | null | undefined)[][];
 }) {
-  const details = (secondary ?? []).filter(Boolean).join(" · ");
+  const lines = (
+    secondary?.length && Array.isArray(secondary[0])
+      ? (secondary as (string | null | undefined)[][])
+      : [(secondary ?? []) as (string | null | undefined)[]]
+  )
+    .map((line) => line.filter(Boolean).join(" · "))
+    .filter(Boolean);
   return (
     <div className="flex flex-col leading-tight">
       <span>{orEmpty(primary)}</span>
-      {details ? (
-        <span className="text-muted-foreground text-xs">{details}</span>
-      ) : null}
+      {lines.map((line, i) => (
+        <span key={i} className="text-muted-foreground text-xs">
+          {line}
+        </span>
+      ))}
     </div>
   );
 }

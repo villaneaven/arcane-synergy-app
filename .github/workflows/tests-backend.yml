@@ -26,9 +26,17 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+          # Reuse downloaded NuGet packages between runs. The cache key comes
+          # from the lock files, so it changes only when packages change.
+          cache: true
+          cache-dependency-path: |
+            arcane-synergy-app-backend/packages.lock.json
+            arcane-synergy-app-backend.Tests/packages.lock.json
 
+      # Locked mode fails if a package change was committed without its
+      # updated packages.lock.json, instead of restoring different versions.
       - name: Restore
-        run: dotnet restore arcane-synergy-app-backend.Tests/arcane-synergy-app-backend.Tests.csproj
+        run: dotnet restore arcane-synergy-app-backend.Tests/arcane-synergy-app-backend.Tests.csproj --locked-mode
 
       # The tests run against an EF Core in-memory database, so no SQL Server
       # instance or connection string is needed here.
